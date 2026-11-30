@@ -1,0 +1,164 @@
+import React from 'react';
+import { ActivityIndicator, View, useColorScheme, useWindowDimensions } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useFonts } from 'expo-font';
+import { NunitoSans_400Regular } from '@expo-google-fonts/nunito-sans/400Regular';
+import { NunitoSans_700Bold } from '@expo-google-fonts/nunito-sans/700Bold';
+import { NunitoSans_800ExtraBold } from '@expo-google-fonts/nunito-sans/800ExtraBold';
+import { StoreProvider, useStore } from './src/state/Store';
+import { CartProvider } from './src/state/Cart';
+import { usePalette, fonts } from './src/ui/theme';
+import { Button, Copy, Icon, type IconName } from './src/ui/components';
+import { CartScreen, ExploreScreen, ProductScreen } from './src/screens/Explore';
+import { OrderScreen, OrdersScreen } from './src/screens/Orders';
+import { EditListingScreen, SellScreen } from './src/screens/Sell';
+import { AdminScreen, ProfileScreen, WelcomeScreen } from './src/screens/Profile';
+import type { RootRoutes } from './src/navigation/types';
+const Stack = createNativeStackNavigator<RootRoutes>();
+const Tabs = createBottomTabNavigator();
+const icons: Record<string, IconName> = {
+  Explore: 'compass',
+  Orders: 'clipboard',
+  Sell: 'plus-square',
+  Profile: 'user',
+};
+
+function MainTabs() {
+  const c = usePalette();
+  const { width } = useWindowDimensions();
+  return (
+    <Tabs.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarPosition: width >= 800 ? 'left' : 'bottom',
+        tabBarActiveTintColor: c.primary,
+        tabBarActiveBackgroundColor: c.soft,
+        tabBarInactiveTintColor: c.muted,
+        tabBarStyle: {
+          backgroundColor: c.surface,
+          borderTopColor: c.line,
+          ...(width < 800 ? { minHeight: 68, paddingTop: 8 } : { width: 200 }),
+        },
+        tabBarLabelStyle: { fontFamily: fonts.bold, fontSize: 12 },
+        tabBarIcon: ({ color, size }) => (
+          <Icon name={icons[route.name]} color={color} size={size} />
+        ),
+      })}
+    >
+      <Tabs.Screen name="Explore" component={ExploreScreen} />
+      <Tabs.Screen name="Orders" component={OrdersScreen} />
+      <Tabs.Screen name="Sell" component={SellScreen} />
+      <Tabs.Screen name="Profile" component={ProfileScreen} />
+    </Tabs.Navigator>
+  );
+}
+function Application() {
+  const { state, ready, storageError, retrySave } = useStore();
+  const c = usePalette();
+  const dark = useColorScheme() === 'dark';
+  const [loaded, fontError] = useFonts({
+    NunitoSans_400Regular,
+    NunitoSans_700Bold,
+    NunitoSans_800ExtraBold,
+  });
+  if (!ready || (!loaded && !fontError))
+    return (
+      <SafeAreaView
+        style={{
+          flex: 1,
+          backgroundColor: c.background,
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+      >
+        <ActivityIndicator color={c.primary} accessibilityLabel="Loading HostelBite" />
+      </SafeAreaView>
+    );
+  return (
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={{ flex: 1, backgroundColor: c.background }}
+    >
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <View style={{ backgroundColor: c.soft, paddingHorizontal: 16, paddingVertical: 6 }}>
+        <Copy size={12} bold style={{ color: c.primary, textAlign: 'center' }}>
+          HostelBite · LOCAL DEMO · No real transactions
+        </Copy>
+      </View>
+      {storageError ? (
+        <View style={{ padding: 12 }}>
+          <Copy accessibilityRole="alert" style={{ color: c.danger }}>
+            {storageError}
+          </Copy>
+          <Button title="Retry saving" kind="outline" onPress={retrySave} />
+        </View>
+      ) : null}
+      {!state.onboarded ? (
+        <WelcomeScreen />
+      ) : (
+        <CartProvider>
+          <NavigationContainer
+            theme={{
+              ...(dark ? DarkTheme : DefaultTheme),
+              colors: {
+                ...(dark ? DarkTheme.colors : DefaultTheme.colors),
+                primary: c.primary,
+                background: c.background,
+                card: c.surface,
+                text: c.ink,
+                border: c.line,
+              },
+            }}
+          >
+            <Stack.Navigator
+              screenOptions={{
+                headerStyle: { backgroundColor: c.background },
+                headerTintColor: c.ink,
+                headerTitleStyle: { fontFamily: fonts.bold },
+                headerShadowVisible: false,
+                contentStyle: { backgroundColor: c.background },
+                animation: 'none',
+              }}
+            >
+              <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
+              <Stack.Screen
+                name="Product"
+                component={ProductScreen}
+                options={{ title: 'A little something good' }}
+              />
+              <Stack.Screen name="Cart" component={CartScreen} options={{ title: 'Your bag' }} />
+              <Stack.Screen
+                name="Order"
+                component={OrderScreen}
+                options={{ title: 'Order details' }}
+              />
+              <Stack.Screen
+                name="EditListing"
+                component={EditListingScreen}
+                options={{ title: 'Your listing' }}
+              />
+              <Stack.Screen
+                name="Admin"
+                component={AdminScreen}
+                options={{ title: 'Team admin' }}
+              />
+            </Stack.Navigator>
+          </NavigationContainer>
+        </CartProvider>
+      )}
+    </SafeAreaView>
+  );
+}
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <StoreProvider>
+        <Application />
+      </StoreProvider>
+    </SafeAreaProvider>
+  );
+}

@@ -1,0 +1,40 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { useMe, useStore } from './Store';
+type Item = { listingId: string; quantity: number };
+const Context = createContext<{
+  items: Item[];
+  change: (id: string, delta: number) => string | null;
+  clear: () => void;
+} | null>(null);
+export function CartProvider({ children }: React.PropsWithChildren) {
+  const [items, setItems] = useState<Item[]>([]);
+  const { state } = useStore();
+  const me = useMe();
+  useEffect(() => setItems([]), [me.id, me.hostelId]);
+  function change(id: string, delta: number) {
+    const listing = state.listings.find((l) => l.id === id);
+    if (!listing) return 'This item is unavailable.';
+    const sellerId = items.length
+      ? state.listings.find((l) => l.id === items[0].listingId)?.sellerId
+      : null;
+    if (delta > 0 && sellerId && sellerId !== listing.sellerId)
+      return 'Your bag contains another seller’s items. Place that order or empty the bag first.';
+    const quantity = (items.find((i) => i.listingId === id)?.quantity ?? 0) + delta;
+    if (delta > 0 && quantity > listing.stock) return 'That is all the available stock.';
+    setItems((previous) => [
+      ...previous.filter((i) => i.listingId !== id),
+      ...(quantity > 0 ? [{ listingId: id, quantity }] : []),
+    ]);
+    return null;
+  }
+  return (
+    <Context.Provider value={{ items, change, clear: () => setItems([]) }}>
+      {children}
+    </Context.Provider>
+  );
+}
+export function useCart() {
+  const value = useContext(Context);
+  if (!value) throw new Error('CartProvider missing');
+  return value;
+}
