@@ -6,6 +6,7 @@
 - 25 tests passed: 10 local domain tests, 12 PostgreSQL/RLS/queue/realtime tests with PGlite, and 3 pending-command recovery tests.
 - Live-mode Android Hermes and web exports passed. These are bundles, not an installed APK.
 - Hosted verification: 17 private tables with RLS, zero unprotected private tables, two active schedules, a private photo bucket, realtime publication, and anonymous command execution denied.
+- Browser smoke check: the live sign-in screen renders, and privacy/community information opens before authentication. The default Site URL and both explicit redirect entries were verified in Supabase.
 - Live HTTP checks: both Edge Functions reject unauthenticated POSTs with 401; anonymous `hb_snapshot` also returns 401.
 
 PGlite runs real SQL and PL/pgSQL with mocked Auth/Storage schemas and roles. It does not test hosted cron or multi-connection races. Competing requests are simulated sequentially. Hosted cron configuration was checked, but timed expiry with real authenticated orders has not yet been observed.
