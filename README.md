@@ -2,13 +2,13 @@
 
 Android-first packaged-food marketplace for KIIT hostels, built with Expo, React Native, TypeScript, and Supabase.
 
-## Current milestone: live backend deployed, sign-in setup pending
+## Current milestone: live backend and Google sign-in working
 
 The app includes same-hostel listings, a single-seller cart, orders, seller acceptance, fixed pickup deadlines, cancellation, order chat, reviews, following, reports, seller suspension, profile changes, and admin-created hostels. Live mode uses authenticated server operations; demo mode remains available separately.
 
-On 2 December 2026 the five database migrations and both Edge Functions were deployed to project `emjhjgcxdtrhiyoarmon`. All 17 private tables have RLS, photos use a private bucket, expiry and maintenance jobs are scheduled, and realtime invalidation is enabled. The confirmed administrator invitation is registered for `jishnuguha121@gmail.com`; verified Google sign-in activates it.
+On 2 December 2026 the five database migrations and both Edge Functions were deployed to project `emjhjgcxdtrhiyoarmon`. All 17 private tables have RLS, photos use a private bucket, expiry and maintenance jobs are scheduled, and realtime invalidation is enabled. The administrator account `jishnuguha121@gmail.com` signed in successfully on 3 December 2026, activated its server-assigned role, and retained its session after a page reload.
 
-**Not ready for student launch yet:** Google OAuth is not configured, push credentials/scheduling are pending, and no installed APK or two-device purchase flow has been tested. No fictional hostels were seeded in the live database.
+**Not ready for student launch yet:** Native sign-in still needs device testing, push credentials/scheduling are pending, and no installed APK or two-device purchase flow has been tested. No fictional hostels were seeded in the live database.
 
 ## Run
 

@@ -1,4 +1,4 @@
-# Verification - 2 December 2026
+# Verification - updated 3 December 2026
 
 ## Automated checks
 
@@ -7,6 +7,7 @@
 - Live-mode Android Hermes and web exports passed. These are bundles, not an installed APK.
 - Hosted verification: 17 private tables with RLS, zero unprotected private tables, two active schedules, a private photo bucket, realtime publication, and anonymous command execution denied.
 - Browser smoke check: the live sign-in screen renders, and privacy/community information opens before authentication. The default Site URL and both explicit redirect entries were verified in Supabase.
+- Google OAuth browser test (3 December): completed Google consent, returned to the app, exchanged the authorization code, loaded the administrator onboarding screen, and retained the signed-in state after reload. No hostel or room was invented for onboarding.
 - Live HTTP checks: both Edge Functions reject unauthenticated POSTs with 401; anonymous `hb_snapshot` also returns 401.
 
 PGlite runs real SQL and PL/pgSQL with mocked Auth/Storage schemas and roles. It does not test hosted cron or multi-connection races. Competing requests are simulated sequentially. Hosted cron configuration was checked, but timed expiry with real authenticated orders has not yet been observed.
@@ -15,7 +16,7 @@ The earlier `mobile/scripts/preview-check.mjs` requires a demo-mode web export i
 
 ## Not yet verified
 
-Google OAuth, native callbacks/session refresh/logout, process-kill retry recovery, authenticated cross-device purchases/chat, real photo uploads, account deletion, scheduled push delivery, and notification taps need end-to-end tests. Google and push credentials remain pending.
+Native Google callbacks/session refresh/logout, process-kill retry recovery, authenticated cross-device purchases/chat, real photo uploads, account deletion, scheduled push delivery, and notification taps need end-to-end tests. Google provider credentials are saved and verified through browser sign-in; push credentials remain pending.
 
 No Android SDK/emulator is configured, no APK has been produced, and no physical-device validation has occurred. Test Back navigation, keyboard avoidance, safe areas, TalkBack, font scaling, image picker permissions, persistence/resume, and realistic listing/history sizes. Web exports do not replace native testing.
 
