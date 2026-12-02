@@ -1,39 +1,33 @@
-# Live backend integration
+# Live backend
 
-The current build is a local demo, not a deployed marketplace. Its TypeScript transaction engine is a reference specification, not an authorization boundary. Do not connect a shared JSON document to this client or trust client-supplied roles, clocks, prices, or inventory.
+## Deployment status — 2 December 2026
 
-## Proposed service
+Project: `emjhjgcxdtrhiyoarmon`, existing free Supabase project. Five migrations were applied through the SQL editor as one transaction using `supabase/deploy-initial.sql`. Both `delete-account` and `push-dispatch` were deployed through the function editor. No students, real hostel directory, or sample products have been inserted.
 
-Supabase Postgres, Google Auth, Storage, and Realtime are the proposed next integration. No project or account has been created. Confirm current free allowances at https://supabase.com/pricing before provisioning; free hosting is a budget constraint, not a guarantee for 1,000 users. Expo framework documentation: https://docs.expo.dev/.
+The dashboard verification returned 17 private tables, zero private tables without RLS, two active cron jobs, one private photo bucket, realtime publication membership, and no anonymous command permission. The admin invitation for the user-confirmed Google email is registered; no admin session exists before sign-in.
 
-## Tables and interfaces
+**Do not rerun the initial bundle on this project.** Dashboard deployment does not populate the Supabase CLI migration ledger. Before switching to `db push`, reconcile the five migration versions with the verified remote schema; do not blindly replay them. Future changes belong in new versioned migrations.
 
-- `hostels`: id, name, active. Admin-created; do not seed fictional hostels in production.
-- `profiles`: auth user id, name, hostel id, room, open, selling suspension, payment preference. Private contact details stored separately; never return hidden numbers in public responses.
-- `admin_members`: explicitly granted by trusted server tooling, never editable through a profile form.
-- `listings`: seller and hostel ids, name, description, category, integer price in paise, available quantity, image object path, published flag. Validate ownership, suspension, and hostel membership on writes.
-- `orders` and immutable `order_lines`: buyer/seller/hostel ids, status, server timestamps/deadline, room and payment snapshots, line names/prices/quantities, cancellation reason.
-- `messages`: order and author ids, body, server timestamp. Participants only. Pre-order chat remains an open decision; the demo implements order chat.
-- `reviews`: unique order id, buyer/seller ids, 1–5 stars, optional text up to 500 characters. Buyer-only create after server-verified completion.
-- `follows`, `reports`, `device_tokens`, `notification_outbox`, and append-only `admin_audit_events`.
+## Authorization and transactions
 
-Translate the `Command` union in `mobile/src/domain/marketplace.ts` into authenticated operations returning authoritative entity state and error codes. Replace the local store at that boundary. Generate database types once actual migrations exist.
+Student data lives in `private`, with RLS enabled and no direct student table grants. Public security-definer RPCs use a fixed empty search path and explicit checks against `auth.uid()`. `hb_bootstrap` requires a confirmed Google identity, creates the profile, and consumes server-managed administrator invitations. Client metadata cannot grant roles.
 
-## Transaction rules
+`hb_snapshot` returns only permitted hostel data and participant orders/messages. Phone numbers are stored separately and hidden unless explicitly shared in the same hostel. Old order counterparts do not expose their current room across hostel boundaries. Storage reads require ownership, admin access, or the current listing hostel; uploads require an onboarded, unsuspended owner. Photos are immutable JPEG/PNG/WebP objects limited to 2 MB.
 
-1. Derive request actor from the session and prices from the database. Validate same hostel, one seller, published stock, positive quantities, open/non-suspended seller, and no self-purchase. Use per-buyer idempotency keys. Requests do not reserve stock.
-2. Acceptance locks the order and all listing rows in deterministic order. Check server deadline and every quantity before decrementing all stock and setting the 30-minute deadline in one transaction. Reject the whole order on shortage. Concurrent acceptance must never oversell.
-3. Completion, cancellation, and expiry lock the order. Release stock only on accepted-to-cancelled transitions; retries must not release twice. Reject completion at or after the deadline.
-4. Schedule server expiry at 15 minutes for pending requests and 30 minutes for accepted orders. Every mutation also checks the deadline. Expiry must work when all clients are offline.
-5. Hostel transfer locks the profile, rejects active orders, unpublishes old listings, and closes the shop. Coordinate requests/acceptance with that lock to prevent races.
-6. Suspension closes selling and cancels pending requests. Accepted orders remain for admin review and completion/cancellation. Buying remains available.
+`hb_command` applies authoritative server validation and idempotency receipts. Prices and room/payment details are captured at request time. Pending requests expire after 15 minutes without reserving inventory. Acceptance reserves all items atomically and starts a fixed 30-minute pickup deadline. Cancellation and expiry release accepted stock exactly once. A global transaction advisory lock serializes market mutations for pilot correctness; benchmark before scaling beyond the pilot.
 
-## Security and launch gates
+The mobile client persists the original command and request key before sending. A failed response cannot silently produce a new order ID on retry. An unresolved previous action is reconciled before another action can proceed. Native pending records use SecureStore; the web preview uses session storage, so recovery across closing the entire web session is not guaranteed. Pending records older than 29 days fail closed because server receipts expire after 30 days.
 
-Enable row-level security on every exposed table and storage bucket. Test using distinct authenticated users, not a service key. Same-hostel feeds do not imply verified residency; students self-select. Never make roles client-editable or ship service-role secrets. Restrict photo writes to owners and validate file size/type.
+## Operations
 
-Google sign-in requires provider configuration, native app IDs, deep links, redirect allowlists, and secure session storage. Remove demo account switching and local admin access entirely from live builds.
+`hostelbite-expiry` runs every minute; transactions also expire overdue orders before operating. This can update the displayed status up to a minute after its exact deadline while offline, but the server rejects acceptance/completion at the deadline. Maintenance removes old receipts, stale push jobs, and eligible notifications.
 
-Push delivery uses a transactional outbox with retries/deduplication and invalid-token cleanup. Order/message alerts go to participants; new-listing alerts only to opted-in followers. Request device notification permission in context. Following in the demo does not send a push.
+`hb_changes` publishes a per-hostel revision with select-only RLS. Clients refresh snapshots on changes, on resume, and every 30 seconds in foreground. Snapshot collections are not yet paginated: load testing and bounded history queries remain a scale requirement.
 
-Before pilot, verify concurrency, cross-hostel isolation, server-only expiry, auth refresh/logout, offline retries, duplicate submits, durable photos, phone privacy, and report handling. Add account deletion, privacy notice, notification controls, support contact, backups, and operational alerts before public distribution. Store costs are separate from hosting. No production backend implementation or migration is included in this milestone.
+Push uses a transactional queue, three-minute worker leases, bounded retries, Expo tickets/receipts, and device ownership checks. `push-dispatch` is deployed but fails closed until `HB_WORKER_SECRET` is configured. The HTTP dispatcher schedule and Expo/FCM credentials remain pending. Delivery is at least once; a worker crash after sending can produce a duplicate notification.
+
+`delete-account` validates the bearer token with Auth before invoking `hb_close_account`, deleting owned photos, and removing the Auth user. The last administrator must appoint another admin first. The RPC cancels active orders, removes contacts/tokens, redacts messages/reviews and rooms, and retains minimal anonymized transaction records. Storage/Auth deletion failures require retry. Both functions use custom authentication, with legacy-secret JWT gateway verification disabled.
+
+## Remaining pilot gates
+
+Complete OAuth, Expo project linking and FCM credentials, private worker-secret configuration/schedule, a published privacy/support destination, real hostel onboarding, two-device tests, Android accessibility/process-kill tests, backup/restore procedures, and usage monitoring. Account deletion must be tested with disposable authenticated users. Photo replacement can leave unreferenced objects; implement a safe object cleanup job before substantial usage. The starter app icon still needs replacement.

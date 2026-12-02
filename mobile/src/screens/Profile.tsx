@@ -9,7 +9,7 @@ import { Button, Chip, Copy, Empty, Field, Heading, Notice, Page, common } from 
 import { usePalette } from '../ui/theme';
 
 function ProfileForm({ onboarding = false }: { onboarding?: boolean }) {
-  const { state, run } = useStore();
+  const { state, run, mode } = useStore();
   const me = useMe();
   const [name, setName] = useState(me.name === 'You' ? '' : me.name);
   const [room, setRoom] = useState(me.room);
@@ -40,7 +40,7 @@ function ProfileForm({ onboarding = false }: { onboarding?: boolean }) {
               key={h.id}
               title={h.name}
               selected={h.id === hostelId}
-              onPress={() => {
+              onPress={async () => {
                 setHostelId(h.id);
                 setSaved(false);
               }}
@@ -83,9 +83,19 @@ function ProfileForm({ onboarding = false }: { onboarding?: boolean }) {
       {error ? <Notice error text={error} /> : null}
       {saved && <Notice text="Profile saved." />}
       <Button
-        title={onboarding ? 'Enter the demo' : 'Save profile'}
-        onPress={() => {
-          const result = run({ type: 'profile', name, room, hostelId, payment, phone, sharePhone });
+        title={
+          onboarding ? (mode === 'demo' ? 'Enter the demo' : 'Join your hostel') : 'Save profile'
+        }
+        onPress={async () => {
+          const result = await run({
+            type: 'profile',
+            name,
+            room,
+            hostelId,
+            payment,
+            phone,
+            sharePhone,
+          });
           setError(result.ok ? '' : result.error);
           setSaved(result.ok);
         }}
@@ -94,6 +104,10 @@ function ProfileForm({ onboarding = false }: { onboarding?: boolean }) {
   );
 }
 export function WelcomeScreen() {
+  const { state, run, mode, refresh, signOut } = useStore();
+  const me = useMe();
+  const [hostel, setHostel] = useState('');
+  const [error, setError] = useState('');
   return (
     <Page>
       <View style={{ paddingTop: 40, gap: 12 }}>
@@ -105,17 +119,49 @@ export function WelcomeScreen() {
           subtitle="Buy and sell packaged food with the people down the hall."
         />
       </View>
-      <Notice text="Welcome to the local demo. No sign-in, real payments, or server connection yet. Everything stays on this device; sample hostels are not the official KIIT directory." />
+      {mode === 'demo' ? (
+        <Notice text="Welcome to the local demo. No sign-in, real payments, or server connection yet. Everything stays on this device; sample hostels are not the official KIIT directory." />
+      ) : (
+        <Notice text="Choose the hostel you live in. Your room number will be visible when you sell. Hostel membership is self-declared." />
+      )}
+      {mode === 'live' && !state.hostels.length && (
+        <>
+          <Notice
+            text={
+              me.admin
+                ? 'Add the first hostel to open your campus marketplace.'
+                : 'Your team is preparing the hostel directory. Refresh in a moment.'
+            }
+          />
+          {me.admin && (
+            <>
+              <Field label="First hostel name" value={hostel} onChangeText={setHostel} />
+              <Button
+                title="Add first hostel"
+                onPress={async () => {
+                  const result = await run({ type: 'hostel', id: uid(), name: hostel });
+                  setError(result.ok ? '' : result.error);
+                }}
+              />
+              {error ? <Notice error text={error} /> : null}
+            </>
+          )}
+          <Button title="Refresh hostels" kind="outline" onPress={refresh} />
+        </>
+      )}
       <ProfileForm onboarding />
-      <Copy size={13} muted>
-        Google sign-in will be added with the live backend. You can explore the full order cycle
-        using demo accounts from Profile.
-      </Copy>
+      {mode === 'demo' && (
+        <Copy size={13} muted>
+          Google sign-in will be added with the live backend. You can explore the full order cycle
+          using demo accounts from Profile.
+        </Copy>
+      )}
+      {mode === 'live' && <Button title="Sign out" kind="outline" onPress={signOut} />}
     </Page>
   );
 }
 export function ProfileScreen() {
-  const { state, switchDemoUser, reset } = useStore();
+  const { state, switchDemoUser, reset, mode } = useStore();
   const me = useMe();
   const nav = useNavigation<NativeStackNavigationProp<RootRoutes>>();
   const [confirmReset, setConfirmReset] = useState(false);
@@ -142,53 +188,68 @@ export function ProfileScreen() {
           <Copy muted>Follow a seller from a product page to keep them close.</Copy>
         )}
         <Copy size={13} muted>
-          New-listing push notifications will be connected with the live backend.
+          {mode === 'demo'
+            ? 'Push notifications are not sent in the demo.'
+            : 'Manage new-food alerts and device notifications in account settings.'}
         </Copy>
       </View>
       {me.admin && (
         <Button title="Open team admin" icon="shield" onPress={() => nav.navigate('Admin')} />
       )}
-      <View style={{ gap: 12 }}>
-        <Copy size={22} bold>
-          Demo playground
-        </Copy>
-        <Copy muted>
-          Switch accounts to try both sides of a purchase. This is a testing tool, not sign-in or
-          production access control.
-        </Copy>
-        <View style={common.wrap}>
-          {state.people.map((p) => (
-            <Chip
-              key={p.id}
-              title={`${p.name}${p.admin ? ' (admin)' : ''}`}
-              selected={p.id === me.id}
-              onPress={() => switchDemoUser(p.id)}
-            />
-          ))}
+      <Button
+        title="Notifications & privacy"
+        kind="outline"
+        onPress={() => nav.navigate('Account')}
+      />
+      <Button
+        title="Open notification inbox"
+        kind="outline"
+        onPress={() => nav.navigate('Inbox')}
+      />
+      {mode === 'demo' && (
+        <View style={{ gap: 12 }}>
+          <Copy size={22} bold>
+            Demo playground
+          </Copy>
+          <Copy muted>
+            Switch accounts to try both sides of a purchase. This is a testing tool, not sign-in or
+            production access control.
+          </Copy>
+          <View style={common.wrap}>
+            {state.people.map((p) => (
+              <Chip
+                key={p.id}
+                title={`${p.name}${p.admin ? ' (admin)' : ''}`}
+                selected={p.id === me.id}
+                onPress={() => switchDemoUser(p.id)}
+              />
+            ))}
+          </View>
+          <Button title="Reset local demo" kind="danger" onPress={() => setConfirmReset(true)} />
+          {confirmReset && (
+            <>
+              <Notice
+                error
+                text="This will delete all demo orders, listings, reviews, messages, and profile changes on this device."
+              />
+              <Button title="Delete demo data and restart" kind="outline" onPress={reset} />
+              <Button title="Keep my demo" kind="soft" onPress={() => setConfirmReset(false)} />
+            </>
+          )}
         </View>
-        <Button title="Reset local demo" kind="danger" onPress={() => setConfirmReset(true)} />
-        {confirmReset && (
-          <>
-            <Notice
-              error
-              text="This will delete all demo orders, listings, reviews, messages, and profile changes on this device."
-            />
-            <Button title="Delete demo data and restart" kind="outline" onPress={reset} />
-            <Button title="Keep my demo" kind="soft" onPress={() => setConfirmReset(false)} />
-          </>
-        )}
-      </View>
+      )}
     </Page>
   );
 }
 export function AdminScreen() {
-  const { state, run } = useStore();
+  const { state, run, mode } = useStore();
   const me = useMe();
   const c = usePalette();
   const nav = useNavigation<NativeStackNavigationProp<RootRoutes>>();
   const [hostel, setHostel] = useState('');
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [adminEmail, setAdminEmail] = useState('');
   if (!me.admin)
     return (
       <Page>
@@ -199,10 +260,11 @@ export function AdminScreen() {
         />
       </Page>
     );
-  function perform(command: Command) {
-    const result = run(command);
+  async function perform(command: Command) {
+    const result = await run(command);
     setError(result.ok ? '' : result.error);
-    if (result.ok) setFeedback('Change saved in the local demo.');
+    if (result.ok)
+      setFeedback(mode === 'demo' ? 'Change saved in the local demo.' : 'Change saved.');
     return result.ok;
   }
   const reports = state.reports.filter((r) => !r.resolved);
@@ -212,7 +274,28 @@ export function AdminScreen() {
   return (
     <Page>
       <Heading title="Team admin" subtitle="Hostels, selling access, and student reports." />
-      <Notice text="Local demo administration only. Production roles must be assigned and enforced on the server." />
+      {mode === 'demo' && (
+        <Notice text="Local demo administration only. Production roles must be assigned and enforced on the server." />
+      )}
+      {mode === 'live' && (
+        <>
+          <Field
+            label="Add team admin by Google email"
+            value={adminEmail}
+            onChangeText={setAdminEmail}
+            autoCapitalize="none"
+            keyboardType="email-address"
+          />
+          <Notice text="This grants equal admin access when that Google account signs in. Only invite trusted team members." />
+          <Button
+            title="Grant admin invitation"
+            kind="outline"
+            onPress={async () => {
+              if (await perform({ type: 'adminInvite', email: adminEmail })) setAdminEmail('');
+            }}
+          />
+        </>
+      )}
       {error ? <Notice error text={error} /> : null}
       {feedback ? <Notice text={feedback} /> : null}
       <Copy size={22} bold>
@@ -231,8 +314,8 @@ export function AdminScreen() {
       <Button
         title="Add hostel"
         kind="outline"
-        onPress={() => {
-          if (perform({ type: 'hostel', id: uid(), name: hostel })) setHostel('');
+        onPress={async () => {
+          if (await perform({ type: 'hostel', id: uid(), name: hostel })) setHostel('');
         }}
       />
       <Copy size={22} bold>
@@ -301,10 +384,19 @@ export function AdminScreen() {
             kind="outline"
             onPress={() => perform({ type: 'resolve', reportId: r.id })}
           />
+          {mode === 'live' && (
+            <Button
+              title="Remove reported listing"
+              kind="danger"
+              onPress={() =>
+                perform({ type: 'moderateListing', listingId: r.listingId, hidden: true })
+              }
+            />
+          )}
         </View>
       ))}
       <Copy size={13} muted>
-        {state.orders.filter(activeOrder).length} active demo orders ·{' '}
+        {state.orders.filter(activeOrder).length} active orders ·{' '}
         {state.orders.filter((o) => o.status === 'completed').length} completed pickups
       </Copy>
     </Page>

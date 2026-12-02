@@ -107,7 +107,7 @@ export function OrdersScreen() {
 }
 
 export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }) {
-  const { state, run } = useStore();
+  const { state, run, mode, serverOffset } = useStore();
   const me = useMe();
   const c = usePalette();
   const [error, setError] = useState('');
@@ -135,10 +135,10 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
   const seller = person(state, order.sellerId);
   const isSeller = me.id === order.sellerId;
   const participant = isSeller || me.id === order.buyerId;
-  const clock = Math.max(now, order.acceptedAt ?? order.createdAt);
+  const clock = Math.max(now + serverOffset, order.acceptedAt ?? order.createdAt);
   const seconds = Math.max(0, Math.ceil((order.deadline - clock) / 1000));
-  const perform = (command: Command) => {
-    const result = run(command);
+  const perform = async (command: Command) => {
+    const result = await run(command);
     setError(result.ok ? '' : result.error);
     return result.ok;
   };
@@ -200,8 +200,8 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
           <Notice text="Confirm only after handing over all items and receiving the full payment directly." />
           <Button
             title="Payment received · complete order"
-            onPress={() => {
-              if (perform({ type: 'complete', orderId: order.id })) setConfirmPickup(false);
+            onPress={async () => {
+              if (await perform({ type: 'complete', orderId: order.id })) setConfirmPickup(false);
             }}
           />
           <Button title="Not yet" kind="outline" onPress={() => setConfirmPickup(false)} />
@@ -225,8 +225,8 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
           <Button
             title="Confirm cancellation"
             kind="outline"
-            onPress={() => {
-              if (perform({ type: 'cancel', orderId: order.id, reason })) setCancel(false);
+            onPress={async () => {
+              if (await perform({ type: 'cancel', orderId: order.id, reason })) setCancel(false);
             }}
           />
         </View>
@@ -282,7 +282,9 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
             Order conversation
           </Copy>
           <Copy size={13} muted>
-            Demo messages stay on this device. Switch demo accounts to reply as the other student.
+            {mode === 'demo'
+              ? 'Demo messages stay on this device. Switch demo accounts to reply as the other student.'
+              : 'Only you and the other participant can read this conversation.'}
           </Copy>
           {messages.length === 0 && (
             <Copy muted>No messages yet. Share pickup instructions here.</Copy>
@@ -322,8 +324,8 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
             title="Send message"
             kind="outline"
             disabled={!message.trim()}
-            onPress={() => {
-              if (perform({ type: 'message', id: uid(), orderId: order.id, text: message }))
+            onPress={async () => {
+              if (await perform({ type: 'message', id: uid(), orderId: order.id, text: message }))
                 setMessage('');
             }}
           />

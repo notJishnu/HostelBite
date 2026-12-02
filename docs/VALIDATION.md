@@ -1,19 +1,22 @@
-# First milestone verification
+# Verification - 2 December 2026
 
-## Automated
+## Automated checks
 
-- TypeScript strict type-check.
-- Ten Node test cases exercise domain invariants, including concurrent competing requests simulated in sequence, timeout boundaries, and authorization failures.
-- Expo Metro Android Hermes bundle and web export. These are bundles, not an installed APK.
-- `mobile/scripts/preview-check.mjs` serves the web export on an ephemeral loopback port and runs headless Chrome. Screenshots are written under `mobile/artifacts/` (gitignored). Requires installed Chrome. It tests onboarding, persistent order creation, participant chat, seller acceptance, completion, review, hostel creation, and selling suspension. Captures compact/large and light/dark previews.
+- Strict TypeScript check passed.
+- 25 tests passed: 10 local domain tests, 12 PostgreSQL/RLS/queue/realtime tests with PGlite, and 3 pending-command recovery tests.
+- Live-mode Android Hermes and web exports passed. These are bundles, not an installed APK.
+- Hosted verification: 17 private tables with RLS, zero unprotected private tables, two active schedules, a private photo bucket, realtime publication, and anonymous command execution denied.
+- Live HTTP checks: both Edge Functions reject unauthenticated POSTs with 401; anonymous `hb_snapshot` also returns 401.
 
-Run browser check after `npm run export:web`: `node scripts/preview-check.mjs`. It uses a fresh browser context with demo data and makes no remote mutations.
+PGlite runs real SQL and PL/pgSQL with mocked Auth/Storage schemas and roles. It does not test hosted cron or multi-connection races. Competing requests are simulated sequentially. Hosted cron configuration was checked, but timed expiry with real authenticated orders has not yet been observed.
+
+The earlier `mobile/scripts/preview-check.mjs` requires a demo-mode web export in `dist`. It must not be run against a live-mode sign-in screen. Screenshots and build artifacts are ignored by Git.
 
 ## Not yet verified
 
-No Android SDK/emulator is available in the development environment. Test on a physical Android device before sharing the pilot: system Back, keyboard avoidance, safe areas, TalkBack, font scaling, image picker permissions, persistence after process kill, resume after deadlines, and performance with realistic listing counts. Web screenshots are not native Android evidence.
+Google OAuth, native callbacks/session refresh/logout, process-kill retry recovery, authenticated cross-device purchases/chat, real photo uploads, account deletion, scheduled push delivery, and notification taps need end-to-end tests. Google and push credentials remain pending.
 
-No live backend, authentication, push delivery, server concurrency, or cloud storage has been implemented or tested. No production deployment or APK build has occurred.
+No Android SDK/emulator is configured, no APK has been produced, and no physical-device validation has occurred. Test Back navigation, keyboard avoidance, safe areas, TalkBack, font scaling, image picker permissions, persistence/resume, and realistic listing/history sizes. Web exports do not replace native testing.
 
 ## Dependency report
 

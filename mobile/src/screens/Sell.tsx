@@ -42,8 +42,8 @@ export function SellScreen() {
             value={me.open && !me.suspended}
             disabled={me.suspended}
             trackColor={{ true: c.primary }}
-            onValueChange={(open) => {
-              const result = run({ type: 'availability', open });
+            onValueChange={async (open) => {
+              const result = await run({ type: 'availability', open });
               setError(result.ok ? '' : result.error);
             }}
           />
@@ -100,8 +100,12 @@ export function SellScreen() {
               title="Sold one offline"
               kind="soft"
               disabled={item.stock === 0}
-              onPress={() => {
-                const result = run({ type: 'stock', listingId: item.id, stock: item.stock - 1 });
+              onPress={async () => {
+                const result = await run({
+                  type: 'stock',
+                  listingId: item.id,
+                  stock: item.stock - 1,
+                });
                 setError(result.ok ? '' : result.error);
               }}
             />
@@ -109,8 +113,8 @@ export function SellScreen() {
               title="Mark sold out"
               kind="outline"
               disabled={item.stock === 0}
-              onPress={() => {
-                const result = run({ type: 'stock', listingId: item.id, stock: 0 });
+              onPress={async () => {
+                const result = await run({ type: 'stock', listingId: item.id, stock: 0 });
                 setError(result.ok ? '' : result.error);
               }}
             />
@@ -128,6 +132,7 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
   const existing = state.listings.find(
     (l) => l.id === route.params.listingId && l.sellerId === me.id,
   );
+  const [listingId] = useState(() => existing?.id ?? uid());
   const [name, setName] = useState(existing?.name ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
   const [price, setPrice] = useState(existing ? String(existing.price / 100) : '');
@@ -151,7 +156,7 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
         const asset = result.assets[0];
         if (!asset.base64) throw new Error('Photo could not be read. Try another image.');
         if (asset.base64.length > 1_500_000)
-          throw new Error('Use a smaller photo (under about 1 MB) for this local demo.');
+          throw new Error('Use a smaller photo (under about 1 MB).');
         setPhoto(`data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}`);
         setError('');
       }
@@ -161,7 +166,7 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
       setPicking(false);
     }
   }
-  function submit() {
+  async function submit() {
     if (!sealed) {
       setError('Confirm that this is an unopened packaged food or non-alcoholic drink.');
       return;
@@ -170,10 +175,10 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
       setError('Enter a valid rupee price (up to two decimals) and a whole-number stock count.');
       return;
     }
-    const result = run({
+    const result = await run({
       type: 'listing',
       listing: {
-        id: existing?.id ?? uid(),
+        id: listingId,
         sellerId: me.id,
         hostelId: me.hostelId,
         name,
@@ -182,6 +187,7 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
         price: Math.round(Number(price) * 100),
         stock: Number(stock),
         photo,
+        photoPath: existing?.photoPath,
         published: true,
       },
     });

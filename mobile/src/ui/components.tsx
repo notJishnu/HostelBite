@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
@@ -65,45 +65,71 @@ export function Button({
   style,
 }: {
   title: string;
-  onPress: () => void;
+  onPress: () => unknown | Promise<unknown>;
   kind?: 'primary' | 'soft' | 'outline' | 'danger';
   disabled?: boolean;
   icon?: IconName;
   style?: ViewStyle;
 }) {
   const c = usePalette();
+  const lock = useRef(false);
+  const [working, setWorking] = useState(false);
+  const [actionError, setActionError] = useState('');
+  async function press() {
+    if (lock.current || disabled) return;
+    lock.current = true;
+    setWorking(true);
+    setActionError('');
+    try {
+      await onPress();
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Could not complete this action. Try again.',
+      );
+    } finally {
+      lock.current = false;
+      setWorking(false);
+    }
+  }
   const fill = kind === 'primary' ? c.primary : kind === 'soft' ? c.soft : 'transparent';
   const color = kind === 'primary' ? c.onPrimary : kind === 'danger' ? c.danger : c.primary;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        {
-          minHeight: 48,
-          paddingHorizontal: 16,
-          paddingVertical: 12,
-          borderRadius: 12,
-          backgroundColor: fill,
-          borderColor: kind === 'outline' ? c.line : 'transparent',
-          borderWidth: 1,
-          flexDirection: 'row',
-          justifyContent: 'center',
-          alignItems: 'center',
-          gap: 8,
-          opacity: disabled ? 0.4 : pressed ? 0.72 : 1,
-        },
-        style,
-      ]}
-    >
-      {icon && <Icon name={icon} color={color} size={19} />}
-      <Copy bold style={{ color, textAlign: 'center' }}>
-        {title}
-      </Copy>
-    </Pressable>
+    <View style={{ gap: 6 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ disabled: disabled || working, busy: working }}
+        disabled={disabled || working}
+        onPress={press}
+        style={({ pressed }) => [
+          {
+            minHeight: 48,
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+            borderRadius: 12,
+            backgroundColor: fill,
+            borderColor: kind === 'outline' ? c.line : 'transparent',
+            borderWidth: 1,
+            flexDirection: 'row',
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: 8,
+            opacity: disabled ? 0.4 : pressed ? 0.72 : 1,
+          },
+          style,
+        ]}
+      >
+        {icon && <Icon name={icon} color={color} size={19} />}
+        <Copy bold style={{ color, textAlign: 'center' }}>
+          {working ? 'Please wait…' : title}
+        </Copy>
+      </Pressable>
+      {actionError ? (
+        <Copy size={13} accessibilityRole="alert" style={{ color: c.danger }}>
+          {actionError}
+        </Copy>
+      ) : null}
+    </View>
   );
 }
 export function Chip({

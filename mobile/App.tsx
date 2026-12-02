@@ -18,6 +18,9 @@ import { OrderScreen, OrdersScreen } from './src/screens/Orders';
 import { EditListingScreen, SellScreen } from './src/screens/Sell';
 import { AdminScreen, ProfileScreen, WelcomeScreen } from './src/screens/Profile';
 import type { RootRoutes } from './src/navigation/types';
+import { AuthScreen } from './src/screens/Auth';
+import { AccountScreen } from './src/screens/Account';
+import { InboxScreen } from './src/screens/Inbox';
 const Stack = createNativeStackNavigator<RootRoutes>();
 const Tabs = createBottomTabNavigator();
 const icons: Record<string, IconName> = {
@@ -57,7 +60,7 @@ function MainTabs() {
   );
 }
 function Application() {
-  const { state, ready, storageError, retrySave } = useStore();
+  const { state, ready, storageError, retrySave, mode, signedIn, signOut } = useStore();
   const c = usePalette();
   const dark = useColorScheme() === 'dark';
   const [loaded, fontError] = useFonts({
@@ -84,24 +87,40 @@ function Application() {
       style={{ flex: 1, backgroundColor: c.background }}
     >
       <StatusBar style={dark ? 'light' : 'dark'} />
-      <View style={{ backgroundColor: c.soft, paddingHorizontal: 16, paddingVertical: 6 }}>
-        <Copy size={12} bold style={{ color: c.primary, textAlign: 'center' }}>
-          HostelBite · LOCAL DEMO · No real transactions
-        </Copy>
-      </View>
+      {mode === 'demo' && (
+        <View style={{ backgroundColor: c.soft, paddingHorizontal: 16, paddingVertical: 6 }}>
+          <Copy size={12} bold style={{ color: c.primary, textAlign: 'center' }}>
+            HostelBite · LOCAL DEMO · No real transactions
+          </Copy>
+        </View>
+      )}
       {storageError ? (
         <View style={{ padding: 12 }}>
           <Copy accessibilityRole="alert" style={{ color: c.danger }}>
             {storageError}
           </Copy>
-          <Button title="Retry saving" kind="outline" onPress={retrySave} />
+          <Button
+            title={mode === 'demo' ? 'Retry saving' : 'Retry connection'}
+            kind="outline"
+            onPress={retrySave}
+          />
         </View>
       ) : null}
-      {!state.onboarded ? (
+      {mode === 'live' && !signedIn ? (
+        <AuthScreen />
+      ) : mode === 'live' && !state.people.length ? (
+        <View style={{ padding: 24, gap: 16 }}>
+          <Copy>
+            We couldn’t load your account. Retry the connection above, or sign out and try again.
+          </Copy>
+          <Button title="Sign out" kind="outline" onPress={signOut} />
+        </View>
+      ) : !state.onboarded ? (
         <WelcomeScreen />
       ) : (
         <CartProvider>
           <NavigationContainer
+            key={state.currentUserId}
             theme={{
               ...(dark ? DarkTheme : DefaultTheme),
               colors: {
@@ -125,6 +144,16 @@ function Application() {
               }}
             >
               <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
+              <Stack.Screen
+                name="Account"
+                component={AccountScreen}
+                options={{ title: 'Account settings' }}
+              />
+              <Stack.Screen
+                name="Inbox"
+                component={InboxScreen}
+                options={{ title: 'Notifications' }}
+              />
               <Stack.Screen
                 name="Product"
                 component={ProductScreen}

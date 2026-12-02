@@ -1,4 +1,8 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import * as Crypto from 'expo-crypto';
+import { appMode } from '../config';
+import { LiveStoreProvider } from './LiveStore';
+import { Context, type Result } from './context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import {
@@ -11,20 +15,16 @@ import {
 import { seed } from '../domain/seed';
 
 const KEY = 'hostelbite.demo.v1';
-export const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-type Result = { ok: true } | { ok: false; error: string };
-type Store = {
-  state: Marketplace;
-  ready: boolean;
-  storageError: string;
-  run: (command: Command) => Result;
-  switchDemoUser: (id: string) => void;
-  reset: () => void;
-  retrySave: () => void;
-};
-const Context = createContext<Store | null>(null);
+export const uid = () => Crypto.randomUUID();
 
 export function StoreProvider({ children }: React.PropsWithChildren) {
+  return appMode === 'demo' ? (
+    <DemoStoreProvider>{children}</DemoStoreProvider>
+  ) : (
+    <LiveStoreProvider>{children}</LiveStoreProvider>
+  );
+}
+function DemoStoreProvider({ children }: React.PropsWithChildren) {
   const [state, setState] = useState<Marketplace>(seed);
   const latest = useRef(state);
   const [ready, setReady] = useState(false);
@@ -99,7 +99,7 @@ export function StoreProvider({ children }: React.PropsWithChildren) {
       subscription.remove();
     };
   }, [ready]);
-  function run(command: Command): Result {
+  async function run(command: Command): Promise<Result> {
     try {
       commit(transact(latest.current, latest.current.currentUserId, command, Date.now()));
       return { ok: true };
@@ -116,6 +116,12 @@ export function StoreProvider({ children }: React.PropsWithChildren) {
     <Context.Provider
       value={{
         state,
+        mode: 'demo',
+        signedIn: true,
+        busy: false,
+        serverOffset: 0,
+        refresh: async () => {},
+        signOut: async () => {},
         ready,
         storageError,
         run,

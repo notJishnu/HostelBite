@@ -1,0 +1,332 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+const db = new PGlite();
+const buyer = '11111111-1111-4111-8111-111111111111',
+  seller = '22222222-2222-4222-8222-222222222222',
+  other = '33333333-3333-4333-8333-333333333333',
+  admin = '44444444-4444-4444-8444-444444444444';
+async function as(user, fn) {
+  await db.exec(
+    `set role authenticated; select set_config('request.jwt.claim.sub','${user}',false);`,
+  );
+  try {
+    return await fn();
+  } finally {
+    await db.exec('reset role');
+  }
+}
+async function command(user, c, key = randomUUID()) {
+  return as(
+    user,
+    async () =>
+      (
+        await db.query('select public.hb_command($1::jsonb,$2::uuid) as result', [
+          JSON.stringify(c),
+          key,
+        ])
+      ).rows[0].result,
+  );
+}
+const order = (id, quantity = 2) => ({
+  type: 'request',
+  id,
+  items: [{ listingId: 'test-chips', quantity, expectedPrice: 2000 }],
+});
+before(async () => {
+  await db.exec(`create role anon; create role authenticated; create role service_role;
+    create publication supabase_realtime; create schema auth; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb);
+    create table auth.identities(user_id uuid,provider text);
+    create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;
+    create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects(bucket_id text,name text); alter table storage.objects enable row level security;
+    grant usage on schema storage to authenticated; grant select,insert on storage.objects to authenticated;`);
+  for (const file of [
+    '202612010001_core.sql',
+    '202612010002_commands.sql',
+    '202612010003_operations.sql',
+    '202612010005_realtime.sql',
+  ])
+    await db.exec(
+      await readFile(new URL(`../../supabase/migrations/${file}`, import.meta.url), 'utf8'),
+    );
+  await db.exec(
+    "insert into private.hostels values('a','Hostel A',true),('b','Hostel B',true); insert into private.admin_invites(email) values('admin@example.test');",
+  );
+  for (const [id, name] of [
+    [buyer, 'Buyer'],
+    [seller, 'Seller'],
+    [other, 'Other'],
+    [admin, 'Admin'],
+  ]) {
+    await db.query('insert into auth.users values($1,$2,now(),$3);', [
+      id,
+      `${name.toLowerCase()}@example.test`,
+      JSON.stringify({ full_name: name }),
+    ]);
+    await db.query("insert into auth.identities values($1,'google')", [id]);
+    await as(id, () => db.query('select public.hb_bootstrap()'));
+    assert.equal(
+      (
+        await command(id, {
+          type: 'profile',
+          name,
+          hostelId: 'a',
+          room: '101',
+          payment: 'UPI',
+          phone: '+919876543210',
+          sharePhone: false,
+        })
+      ).ok,
+      true,
+    );
+  }
+  await db.query("insert into storage.objects values('listing-photos',$1)", [
+    `${seller}/photo.jpg`,
+  ]);
+  assert.equal(
+    (
+      await command(seller, {
+        type: 'listing',
+        listing: {
+          id: 'test-chips',
+          sellerId: seller,
+          hostelId: 'a',
+          name: 'Sealed chips',
+          description: '',
+          category: 'Snacks',
+          price: 2000,
+          stock: 8,
+          photo: `${seller}/photo.jpg`,
+          published: true,
+        },
+      })
+    ).ok,
+    true,
+  );
+  await command(seller, { type: 'availability', open: true });
+});
+after(() => db.close());
+test('direct student table access and privileged job execution are denied', async () => {
+  await assert.rejects(as(buyer, () => db.query('select * from private.contacts')));
+  await assert.rejects(as(buyer, () => db.query('update private.profiles set suspended=false')));
+  await assert.rejects(as(buyer, () => db.query('select public.hb_expire_orders()')));
+  await assert.rejects(as(buyer, () => db.query('select public.hb_claim_push()')));
+});
+test('snapshot hides other phones; upload/read policies enforce ownership and hostel', async () => {
+  const state = await as(
+    buyer,
+    async () => (await db.query('select public.hb_snapshot() as s')).rows[0].s,
+  );
+  assert.equal(state.people.find((p) => p.id === seller).phone, '');
+  assert.equal(state.people.find((p) => p.id === buyer).phone, '+919876543210');
+  await assert.rejects(
+    as(buyer, () =>
+      db.query("insert into storage.objects values('listing-photos',$1)", [`${seller}/forged.jpg`]),
+    ),
+  );
+  const photo = await as(buyer, () => db.query('select * from storage.objects'));
+  assert.equal(photo.rows.length, 1);
+});
+test('orders reserve only on acceptance; idempotent retries never reserve twice', async () => {
+  const req = order('order-one');
+  const key = randomUUID();
+  const first = await command(buyer, req, key);
+  assert.equal(first.ok, true, JSON.stringify(first));
+  assert.equal(first.state.listings.find((l) => l.id === 'test-chips').stock, 8);
+  assert.equal((await command(buyer, req, key)).state.orders.length, 1);
+  assert.equal((await command(buyer, { ...req, id: 'different' }, key)).ok, false);
+  const acceptKey = randomUUID();
+  const accepted = await command(seller, { type: 'accept', orderId: 'order-one' }, acceptKey);
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.state.listings.find((l) => l.id === 'test-chips').stock, 6);
+  assert.equal(
+    (
+      await command(seller, { type: 'accept', orderId: 'order-one' }, acceptKey)
+    ).state.listings.find((l) => l.id === 'test-chips').stock,
+    6,
+  );
+  const o = accepted.state.orders.find((o) => o.id === 'order-one');
+  assert.equal(o.deadline - o.acceptedAt, 30 * 60000);
+});
+test('stock conflicts reject acceptance atomically and reject stale prices', async () => {
+  assert.equal(
+    (
+      await command(buyer, {
+        ...order('stale-price'),
+        items: [{ listingId: 'test-chips', quantity: 1, expectedPrice: 1 }],
+      })
+    ).ok,
+    false,
+  );
+  assert.equal((await command(buyer, order('race-one', 5))).ok, true);
+  assert.equal((await command(other, order('race-two', 5))).ok, true);
+  assert.equal((await command(seller, { type: 'accept', orderId: 'race-one' })).ok, true);
+  const failed = await command(seller, { type: 'accept', orderId: 'race-two' });
+  assert.equal(failed.ok, false);
+  assert.match(failed.error, /unavailable/);
+  assert.equal(
+    (await db.query("select stock from private.listings where id='test-chips'")).rows[0].stock,
+    1,
+  );
+});
+test('expiry releases stock once and rejects completion at deadline', async () => {
+  await db.query(
+    "update private.orders set deadline=now()-interval '1 second' where id='race-one'",
+  );
+  const done = await command(seller, { type: 'complete', orderId: 'race-one' });
+  assert.equal(done.ok, false);
+  assert.equal(
+    (await db.query("select stock from private.listings where id='test-chips'")).rows[0].stock,
+    6,
+  );
+  await db.query('select public.hb_expire_orders()');
+  assert.equal(
+    (await db.query("select stock from private.listings where id='test-chips'")).rows[0].stock,
+    6,
+  );
+});
+test('message privacy and completed-buyer review permission', async () => {
+  assert.equal(
+    (
+      await command(other, {
+        type: 'message',
+        id: 'bad-message',
+        orderId: 'order-one',
+        text: 'intruder',
+      })
+    ).ok,
+    false,
+  );
+  assert.equal(
+    (
+      await command(buyer, {
+        type: 'message',
+        id: 'good-message',
+        orderId: 'order-one',
+        text: 'hello seller',
+      })
+    ).ok,
+    true,
+  );
+  const state = await as(
+    other,
+    async () => (await db.query('select public.hb_snapshot() as s')).rows[0].s,
+  );
+  assert.equal(state.messages.length, 0);
+  assert.equal(
+    (await command(buyer, { type: 'review', orderId: 'order-one', stars: 5, text: '' })).ok,
+    false,
+  );
+  assert.equal((await command(seller, { type: 'complete', orderId: 'order-one' })).ok, true);
+  assert.equal(
+    (await command(buyer, { type: 'review', orderId: 'order-one', stars: 5, text: 'Great' })).ok,
+    true,
+  );
+  assert.equal(
+    (await command(buyer, { type: 'review', orderId: 'order-one', stars: 1, text: 'Again' })).ok,
+    false,
+  );
+});
+test('hostel transfers cannot bypass active orders and cross-hostel purchases fail', async () => {
+  const move = {
+    type: 'profile',
+    name: 'Other',
+    hostelId: 'b',
+    room: '202',
+    payment: 'Cash',
+    phone: '',
+    sharePhone: false,
+  };
+  assert.equal((await command(other, move)).ok, false);
+  await command(other, { type: 'cancel', orderId: 'race-two', reason: 'No longer needed' });
+  assert.equal((await command(other, move)).ok, true);
+  assert.equal((await command(other, order('cross-hostel'))).ok, false);
+  assert.equal((await as(other, () => db.query('select * from storage.objects'))).rows.length, 0);
+});
+test('admin-only suspension, moderation and invites', async () => {
+  assert.equal(
+    (await command(buyer, { type: 'suspend', sellerId: seller, suspended: true })).ok,
+    false,
+  );
+  assert.equal(
+    (await command(buyer, { type: 'adminInvite', email: 'attacker@example.test' })).ok,
+    false,
+  );
+  assert.equal(
+    (await command(admin, { type: 'suspend', sellerId: seller, suspended: true })).ok,
+    true,
+  );
+  assert.equal((await command(seller, { type: 'availability', open: true })).ok, false);
+  assert.equal((await command(buyer, order('suspended-seller'))).ok, false);
+  assert.equal(
+    (await command(admin, { type: 'moderateListing', listingId: 'test-chips', hidden: true })).ok,
+    true,
+  );
+  assert.equal(
+    (await command(admin, { type: 'suspend', sellerId: seller, suspended: false })).ok,
+    true,
+  );
+  await command(seller, { type: 'availability', open: true });
+  assert.equal((await command(buyer, order('hidden-listing'))).ok, false);
+});
+test('admin bootstrap requires verified Google identity, not profile metadata', async () => {
+  const forged = '55555555-5555-4555-8555-555555555555';
+  await db.query(
+    "insert into auth.users values($1,'admin@example.test',now(),'{\"admin\":true}')",
+    [forged],
+  );
+  await assert.rejects(as(forged, () => db.query('select public.hb_bootstrap()')));
+  assert.equal(
+    (await db.query('select count(*)::int as n from private.admin_members')).rows[0].n,
+    1,
+  );
+});
+test('account closure redacts private data and cannot delete last admin', async () => {
+  await assert.rejects(as(admin, () => db.query('select public.hb_close_account()')));
+  await as(buyer, () => db.query('select public.hb_close_account()'));
+  assert.equal(
+    (await db.query('select name from private.profiles where id=$1', [buyer])).rows[0].name,
+    'Deleted student',
+  );
+  assert.equal(
+    (await db.query('select count(*)::int as n from private.contacts where user_id=$1', [buyer]))
+      .rows[0].n,
+    0,
+  );
+  await assert.rejects(as(buyer, () => db.query('select public.hb_snapshot()')));
+});
+
+test('push leases do not double claim or send former account notifications after device reassignment', async () => {
+  const token = 'ExpoPushToken[test_device]';
+  await command(seller, { type: 'device', token });
+  await db.query("select private.notify($1,'Order ready','Check your order','order')", [seller]);
+  const jobs = (await db.query('select public.hb_claim_push(50) as jobs')).rows[0].jobs;
+  assert.equal(jobs.length, 1);
+  assert.equal((await db.query('select public.hb_claim_push(50) as jobs')).rows[0].jobs.length, 0);
+  await command(other, { type: 'device', token });
+  await db.query('select public.hb_finish_push($1,$2,null,$3)', [
+    jobs[0].id,
+    jobs[0].lease,
+    'DeviceNotRegistered',
+  ]);
+  assert.equal(
+    (await db.query('select user_id from private.device_tokens where token=$1', [token])).rows[0]
+      .user_id,
+    other,
+  );
+  await db.query("select private.notify($1,'Old account','Private','order')", [other]);
+  await command(seller, { type: 'device', token });
+  assert.equal((await db.query('select public.hb_claim_push(50) as jobs')).rows[0].jobs.length, 0);
+});
+test('realtime invalidation rows expose only the students current hostel', async () => {
+  const rows = (await as(other, () => db.query('select hostel_id from public.hb_changes'))).rows;
+  assert.deepEqual(
+    rows.map((r) => r.hostel_id),
+    ['b'],
+  );
+  await assert.rejects(as(other, () => db.query('update public.hb_changes set revision=0')));
+});

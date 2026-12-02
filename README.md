@@ -1,61 +1,44 @@
 # HostelBite
 
-Android-first marketplace for KIIT students to buy and sell packaged food within their hostel. React Native + Expo + TypeScript, with a path to iOS.
+Android-first packaged-food marketplace for KIIT hostels, built with Expo, React Native, TypeScript, and Supabase.
 
-## Current milestone: interactive local demo
+## Current milestone: live backend deployed, sign-in setup pending
 
-Working flows: onboarding, same-hostel search/category filtering, single-seller cart, order requests, acceptance and stock reservation, pickup expiry, cancellation, completion, ratings with optional reviews, order chat, following, reports, photo listings, stock controls, editable profiles, hostel switching, and demo admin controls.
+The app includes same-hostel listings, a single-seller cart, orders, seller acceptance, fixed pickup deadlines, cancellation, order chat, reviews, following, reports, seller suspension, profile changes, and admin-created hostels. Live mode uses authenticated server operations; demo mode remains available separately.
 
-Data persists on the device. A demo banner stays visible. All seeded people, hostels, and products are illustrative, not real KIIT data. **Google sign-in, remote storage, cross-device orders/chat, server expiry, and push notifications are not connected.** The Expo starter launcher icon is temporary. This is not ready for a public student launch.
+On 2 December 2026 the five database migrations and both Edge Functions were deployed to project `emjhjgcxdtrhiyoarmon`. All 17 private tables have RLS, photos use a private bucket, expiry and maintenance jobs are scheduled, and realtime invalidation is enabled. The confirmed administrator invitation is registered for `jishnuguha121@gmail.com`; verified Google sign-in activates it.
+
+**Not ready for student launch yet:** Google OAuth is not configured, push credentials/scheduling are pending, and no installed APK or two-device purchase flow has been tested. No fictional hostels were seeded in the live database.
 
 ## Run
 
-Use Node 24 LTS and npm:
+Use Node 24 LTS. From `mobile`, run `npm ci`, copy `.env.example` to `.env` if needed, set the public Supabase URL/publishable key, then `npm start`. The local `.env` already contains the project connection and is ignored by Git. Never put a service-role key or Google client secret in Expo variables.
+
+For the isolated demo in PowerShell:
 
 ```powershell
 cd mobile
-npm ci
+$env:EXPO_PUBLIC_APP_MODE = 'demo'
 npm start
 ```
 
-Scan the QR code with an Expo Go version compatible with SDK 58 on an Android phone on the same network. `npm run web` starts a browser preview. `npm run android` needs an Android SDK and emulator or connected device.
-
-## Try a complete purchase
-
-1. Enter your demo name and select Demo hostel A.
-2. Add Aarav’s food to your bag and request an order.
-3. Profile → Demo playground → Aarav. Orders → Selling → accept the request.
-4. Switch back to your student account to see the pickup deadline and send a message.
-5. Switch to Aarav to record payment/handover, then back to the buyer to leave a review.
-6. Switch to Team admin to add hostels, review reports, or suspend selling.
-
-Requests expire at 15 minutes; accepted orders cancel at 30 minutes. Local expiry runs every five seconds, on resume, and before each transaction. It cannot execute a server job while closed. Cancellation releases accepted stock exactly once. Payments are made directly, never processed in the app.
-
-Demo photos persist in device storage and are limited to approximately 1 MB each. Cloud photo storage is needed for launch. Use test data rather than sensitive personal details.
+For live mode, set `EXPO_PUBLIC_APP_MODE` to `live`. Native Google redirects and push require an installed development/preview build. `npm run web` provides a browser preview; the production app is Android-first.
 
 ## Verify
 
 ```powershell
 cd mobile
 npm run typecheck
-npm test
+npm run test:all
 npm run export:android
 npm run export:web
+node scripts/live-boundary-check.mjs
 ```
 
-Domain tests cover competing requests, full-order acceptance, timeout boundaries, stock release, authorization, hostel changes, price/room snapshots, suspension, chat, and reviews. Browser smoke tests exercise only the preview; they do not replace Android device testing.
+There are 25 domain, PostgreSQL, and retry tests. The live boundary check uses only the public connection and no user session. See `docs/VALIDATION.md` for evidence and limitations.
 
-## APK
+## Build and setup
 
-`mobile/eas.json` defines an internal preview APK. After configuring your own Expo account/project, run `npx eas-cli build --platform android --profile preview` from `mobile`. Alternatively configure Android SDK/JDK and build locally. No cloud build has been submitted, paid service enabled, or APK produced in this milestone.
+`mobile/eas.json` separates demo, development, preview APK, and production AAB profiles. Expo development-client support is installed. Link your Expo project and configure its environment before submitting an EAS build; no cloud build or paid plan has been started.
 
-## Project map
-
-- `mobile/src/domain`: independent transaction engine and demo fixtures.
-- `mobile/src/state`: local persistence and cart.
-- `mobile/src/screens`, `mobile/src/ui`: screens and shared components.
-- `PRODUCT.md`: confirmed requirements and open decisions.
-- `DESIGN.md`: visual system.
-- `docs/BACKEND.md`: next integration’s interfaces, transactions, security, and launch gates.
-
-Next: connect a backend in your account, add Google sign-in, and replace local state with authorized shared data and server-enforced stock/deadlines. Validate free-tier capacity against real pilot usage.
+Follow `docs/SETUP.md` for Google OAuth and remaining setup. `docs/BACKEND.md` explains the deployed architecture. `PRODUCT.md` and `DESIGN.md` retain the product and visual specifications.

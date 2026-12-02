@@ -1,4 +1,6 @@
 export type RootRoutes = {
+  Account: undefined;
+  Inbox: undefined;
   Main: undefined;
   Product: { listingId: string };
   Cart: undefined;

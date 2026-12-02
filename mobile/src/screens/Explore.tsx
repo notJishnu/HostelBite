@@ -23,7 +23,7 @@ import { usePalette } from '../ui/theme';
 type Nav = NativeStackNavigationProp<RootRoutes>;
 
 export function ExploreScreen() {
-  const { state } = useStore();
+  const { state, mode, refresh } = useStore();
   const me = useMe();
   const c = usePalette();
   const nav = useNavigation<Nav>();
@@ -163,13 +163,17 @@ export function ExploreScreen() {
           })}
         </View>
       )}
-      <Notice text="Local demo · Sample people, hostels, and products. No real orders or payments are sent." />
+      {mode === 'demo' ? (
+        <Notice text="Local demo · Sample people, hostels, and products. No real orders or payments are sent." />
+      ) : (
+        <Button title="Refresh available food" kind="outline" onPress={refresh} />
+      )}
     </Page>
   );
 }
 
 export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product'> }) {
-  const { state, run } = useStore();
+  const { state, run, mode } = useStore();
   const me = useMe();
   const cart = useCart();
   const nav = useNavigation<Nav>();
@@ -237,14 +241,16 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
           title={following ? 'Following seller' : 'Follow seller'}
           kind="outline"
           icon={following ? 'check' : 'bell'}
-          onPress={() => {
-            const result = run({ type: 'follow', sellerId: seller.id });
+          onPress={async () => {
+            const result = await run({ type: 'follow', sellerId: seller.id });
             if (!result.ok) setError(result.error);
             else
               setFeedback(
                 following
                   ? 'Seller unfollowed.'
-                  : 'Seller followed in this demo. Push delivery will be connected with the backend.',
+                  : mode === 'demo'
+                    ? 'Seller followed in this demo. Push delivery will be connected with the backend.'
+                    : 'Seller followed. You can manage new-food alerts in account settings.',
               );
           }}
         />
@@ -273,7 +279,7 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
         title="Add to bag"
         icon="plus"
         disabled={!available}
-        onPress={() => {
+        onPress={async () => {
           const problem = cart.change(item.id, 1);
           setError(problem ?? '');
           setFeedback(problem ? '' : 'Added to your bag.');
@@ -305,12 +311,16 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
           <Button
             title="Send report"
             kind="outline"
-            onPress={() => {
-              const result = run({ type: 'report', id: uid(), listingId: item.id, reason });
+            onPress={async () => {
+              const result = await run({ type: 'report', id: uid(), listingId: item.id, reason });
               if (!result.ok) setError(result.error);
               else {
                 setReporting(false);
-                setFeedback('Report saved. The demo admin can review it.');
+                setFeedback(
+                  mode === 'demo'
+                    ? 'Report saved. The demo admin can review it.'
+                    : 'Report sent to your team admins.',
+                );
               }
             }}
           />
@@ -379,9 +389,9 @@ export function CartScreen() {
       {error ? <Notice text={error} error /> : null}
       <Button
         title="Request order"
-        onPress={() => {
+        onPress={async () => {
           const id = uid();
-          const result = run({ type: 'request', id, items: cart.items });
+          const result = await run({ type: 'request', id, items: cart.items });
           if (!result.ok) setError(result.error);
           else {
             cart.clear();

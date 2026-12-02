@@ -1,6 +1,24 @@
 {
   "cli": { "appVersionSource": "local" },
   "build": {
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" } }
+    "demo": {
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_APP_MODE": "demo" },
+      "android": { "buildType": "apk" }
+    },
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_APP_MODE": "live" }
+    },
+    "preview": {
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_APP_MODE": "live" },
+      "android": { "buildType": "apk" }
+    },
+    "production": {
+      "env": { "EXPO_PUBLIC_APP_MODE": "live" },
+      "android": { "buildType": "app-bundle" }
+    }
   }
 }

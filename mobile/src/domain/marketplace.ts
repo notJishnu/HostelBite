@@ -19,6 +19,7 @@ export interface Person {
   sharePhone: boolean;
 }
 export interface Listing {
+  photoPath?: string;
   id: string;
   sellerId: string;
   hostelId: string;
@@ -72,6 +73,16 @@ export interface Report {
   resolved: boolean;
 }
 export interface Marketplace {
+  serverNow?: number;
+  preferences?: { orderAlerts: boolean; chatAlerts: boolean; listingAlerts: boolean };
+  notifications?: {
+    id: string;
+    title: string;
+    body: string;
+    data: { orderId?: string; listingId?: string };
+    read: boolean;
+    createdAt: number;
+  }[];
   version: 1;
   currentUserId: string;
   onboarded: boolean;
@@ -124,6 +135,12 @@ export function expireOrders(input: Marketplace, now: number): Marketplace {
   return state;
 }
 export type Command =
+  | { type: 'preferences'; orderAlerts: boolean; chatAlerts: boolean; listingAlerts: boolean }
+  | { type: 'device'; token: string; remove?: boolean }
+  | { type: 'readNotifications' }
+  | { type: 'moderateListing'; listingId: string; hidden: boolean }
+  | { type: 'moderateReview'; orderId: string }
+  | { type: 'adminInvite'; email: string }
   | { type: 'request'; id: string; items: { listingId: string; quantity: number }[] }
   | { type: 'accept' | 'complete'; orderId: string }
   | { type: 'cancel'; orderId: string; reason: string }
@@ -157,6 +174,23 @@ export function transact(
   const state = clone(expireOrders(input, now));
   const actor = person(state, actorId);
   switch (command.type) {
+    case 'preferences':
+      state.preferences = {
+        orderAlerts: command.orderAlerts,
+        chatAlerts: command.chatAlerts,
+        listingAlerts: command.listingAlerts,
+      };
+      break;
+    case 'readNotifications':
+      state.notifications?.forEach((n) => {
+        n.read = true;
+      });
+      break;
+    case 'device':
+    case 'moderateListing':
+    case 'moderateReview':
+    case 'adminInvite':
+      throw new Error('This operation requires the live service.');
     case 'request': {
       requireThat(
         !state.orders.some((o) => o.id === command.id),
