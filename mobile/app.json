@@ -35,6 +35,12 @@
       ],
       "expo-web-browser",
       "expo-secure-store"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7379f85c-e6a8-458f-b55f-e0e5ea1dc420"
+      }
+    },
+    "owner": "jishnu_guha"
   }
 }

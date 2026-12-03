@@ -2,7 +2,7 @@
 
 ## Deployment status — 2 December 2026
 
-Project: `emjhjgcxdtrhiyoarmon`, existing free Supabase project. Five migrations were applied through the SQL editor as one transaction using `supabase/deploy-initial.sql`. Both `delete-account` and `push-dispatch` were deployed through the function editor. No students, real hostel directory, or sample products have been inserted.
+Project: `emjhjgcxdtrhiyoarmon`, existing free Supabase project. Five migrations were applied through the SQL editor as one transaction using `supabase/deploy-initial.sql`. Both `delete-account` and `push-dispatch` were deployed through the function editor. The administrator has signed in and added KP-12 through the app. No sample products or invented room numbers have been inserted.
 
 The dashboard verification returned 17 private tables, zero private tables without RLS, two active cron jobs, one private photo bucket, realtime publication membership, and no anonymous command permission. The admin invitation for the user-confirmed Google email is registered; administrator activation and browser sign-in were verified on 3 December 2026.
 
@@ -30,4 +30,4 @@ Push uses a transactional queue, three-minute worker leases, bounded retries, Ex
 
 ## Remaining pilot gates
 
-Complete native OAuth testing, Expo project linking and FCM credentials, private worker-secret configuration/schedule, a published privacy/support destination, real hostel onboarding, two-device tests, Android accessibility/process-kill tests, backup/restore procedures, and usage monitoring. Account deletion must be tested with disposable authenticated users. Photo replacement can leave unreferenced objects; implement a safe object cleanup job before substantial usage. The starter app icon still needs replacement.
+Complete native OAuth testing, Expo project linking and FCM credentials, private worker-secret configuration/schedule, a published privacy/support destination, real hostel onboarding, two-device tests, Android accessibility/process-kill tests, backup/restore procedures, and usage monitoring. Account deletion must be tested with disposable authenticated users. Photo replacement can leave unreferenced objects; implement a safe object cleanup job before substantial usage. The starter app icon still needs replacement. Native notification responses now refresh permitted data before navigating, fall back to the inbox for stale/inaccessible records, and discard callbacks when the signed-in account changes. Notification payloads cannot supply arbitrary URLs or screen names.

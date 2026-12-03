@@ -18,7 +18,9 @@ Reference: [Supabase Google OAuth documentation](https://supabase.com/docs/guide
 
 ## Expo and Android push
 
-Link an Expo project you own and set `EXPO_PUBLIC_EAS_PROJECT_ID`. Configure the public Supabase values for EAS preview/production environments. Set up Firebase Cloud Messaging v1 for the Android package and Expo credentials. No paid build or plan has been started.
+Expo project `@jishnu_guha/hostelbite` is linked in `mobile/app.json` (ID `7379f85c-e6a8-458f-b55f-e0e5ea1dc420`). The public Supabase URL and publishable key are configured in the EAS preview environment, and an Android signing keystore was generated on Expo. Configure the production environment separately before a production build. No paid plan has been enabled.
+
+Set up Firebase Cloud Messaging v1 for Android package `com.hostelbite.app` and Expo credentials. Upload the matching `google-services.json` as an EAS file environment variable named `GOOGLE_SERVICES_JSON`; app.config.ts passes its build-time path to Android. Live EAS builds reject missing public Supabase settings instead of producing an unusable sign-in screen. The linked project ID is available to notifications without a separate local environment override.
 
 This app requests notification permission when the student selects Enable notifications and currently requires a physical phone for registration. Test an installed development/preview build, not Expo Go. See [Expo push setup](https://docs.expo.dev/push-notifications/push-notifications-setup/).
 
@@ -26,4 +28,4 @@ Generate a strong `HB_WORKER_SECRET` privately, save it in Supabase Edge Functio
 
 ## Before inviting students
 
-Add real hostel names through the admin app after sign-in. Set `EXPO_PUBLIC_SUPPORT_EMAIL` to your team's student-facing inbox, publish privacy/deletion information, and finish `VALIDATION.md` checks. The administrator email is not automatically published as support.
+KP-12 is already added. Add additional real hostel names through the admin app; the first administrator will enter their room later. Set `EXPO_PUBLIC_SUPPORT_EMAIL` to your team's student-facing inbox, publish privacy/deletion information, and finish `VALIDATION.md` checks. The administrator email is not automatically published as support.

@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { notificationTarget } from '../src/navigation/notificationTarget.ts';
+import { seed } from '../src/domain/seed.ts';
+import { transact } from '../src/domain/marketplace.ts';
+
+function fixture() {
+  const state = transact(
+    seed(),
+    'student',
+    { type: 'request', id: 'order-1', items: [{ listingId: 'chips', quantity: 1 }] },
+    Date.now(),
+  );
+  state.onboarded = true;
+  return state;
+}
+test('notification opens a participant order, including after a hostel move', () => {
+  const state = fixture();
+  state.people.find((p) => p.id === 'student')!.hostelId = 'demo-b';
+  assert.deepEqual(notificationTarget({ orderId: 'order-1' }, state), {
+    screen: 'Order',
+    params: { orderId: 'order-1' },
+  });
+});
+test('other-account and missing orders fall back to inbox, even for an administrator', () => {
+  const state = fixture();
+  state.currentUserId = 'riya';
+  state.people.find((p) => p.id === 'riya')!.admin = true;
+  assert.deepEqual(notificationTarget({ orderId: 'order-1' }, state), { screen: 'Inbox' });
+  assert.deepEqual(notificationTarget({ orderId: 'missing' }, state), { screen: 'Inbox' });
+});
+test('listing notifications require a currently published item in the students hostel', () => {
+  const state = fixture();
+  assert.deepEqual(notificationTarget({ listingId: 'chips' }, state), {
+    screen: 'Product',
+    params: { listingId: 'chips' },
+  });
+  state.listings.find((l) => l.id === 'chips')!.published = false;
+  assert.deepEqual(notificationTarget({ listingId: 'chips' }, state), { screen: 'Inbox' });
+  state.listings.find((l) => l.id === 'chips')!.published = true;
+  state.people.find((p) => p.id === 'student')!.hostelId = 'demo-b';
+  assert.deepEqual(notificationTarget({ listingId: 'chips' }, state), { screen: 'Inbox' });
+});
+test('malformed payloads and arbitrary links cannot become navigation targets', () => {
+  const state = fixture();
+  for (const value of [
+    null,
+    [],
+    42,
+    'https://example.test',
+    { url: 'hostelbite://Admin' },
+    { orderId: {} },
+    { listingId: 'x'.repeat(201) },
+  ])
+    assert.deepEqual(notificationTarget(value, state), { screen: 'Inbox' });
+  state.onboarded = false;
+  assert.deepEqual(notificationTarget({ orderId: 'order-1' }, state), { screen: 'Inbox' });
+});

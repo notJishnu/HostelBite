@@ -2,7 +2,12 @@ import React from 'react';
 import { ActivityIndicator, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
+import {
+  NavigationContainer,
+  DefaultTheme,
+  DarkTheme,
+  useNavigationContainerRef,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useFonts } from 'expo-font';
@@ -21,6 +26,7 @@ import type { RootRoutes } from './src/navigation/types';
 import { AuthScreen } from './src/screens/Auth';
 import { AccountScreen } from './src/screens/Account';
 import { InboxScreen } from './src/screens/Inbox';
+import { NotificationBridge } from './src/navigation/NotificationBridge';
 const Stack = createNativeStackNavigator<RootRoutes>();
 const Tabs = createBottomTabNavigator();
 const icons: Record<string, IconName> = {
@@ -60,6 +66,7 @@ function MainTabs() {
   );
 }
 function Application() {
+  const navigation = useNavigationContainerRef<RootRoutes>();
   const { state, ready, storageError, retrySave, mode, signedIn, signOut } = useStore();
   const c = usePalette();
   const dark = useColorScheme() === 'dark';
@@ -120,6 +127,7 @@ function Application() {
       ) : (
         <CartProvider>
           <NavigationContainer
+            ref={navigation}
             key={state.currentUserId}
             theme={{
               ...(dark ? DarkTheme : DefaultTheme),
@@ -133,6 +141,7 @@ function Application() {
               },
             }}
           >
+            <NotificationBridge key={state.currentUserId} navigation={navigation} />
             <Stack.Navigator
               screenOptions={{
                 headerStyle: { backgroundColor: c.background },

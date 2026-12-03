@@ -8,7 +8,7 @@ The app includes same-hostel listings, a single-seller cart, orders, seller acce
 
 On 2 December 2026 the five database migrations and both Edge Functions were deployed to project `emjhjgcxdtrhiyoarmon`. All 17 private tables have RLS, photos use a private bucket, expiry and maintenance jobs are scheduled, and realtime invalidation is enabled. The administrator account `jishnuguha121@gmail.com` signed in successfully on 3 December 2026, activated its server-assigned role, and retained its session after a page reload.
 
-**Not ready for student launch yet:** Native sign-in still needs device testing, push credentials/scheduling are pending, and no installed APK or two-device purchase flow has been tested. No fictional hostels were seeded in the live database.
+**Not ready for student launch yet:** Native sign-in still needs device testing, push credentials/scheduling are pending, and no installed APK or two-device purchase flow has been tested. KP-12 is the first live hostel; no fictional hostels were seeded. The administrator will enter their room later.
 
 ## Run
 
@@ -35,7 +35,7 @@ npm run export:web
 node scripts/live-boundary-check.mjs
 ```
 
-There are 25 domain, PostgreSQL, and retry tests. The live boundary check uses only the public connection and no user session. See `docs/VALIDATION.md` for evidence and limitations.
+There are 29 domain, PostgreSQL, retry, and notification-routing tests. The live boundary check uses only the public connection and no user session. See `docs/VALIDATION.md` for evidence and limitations.
 
 ## Build and setup
 

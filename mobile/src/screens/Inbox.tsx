@@ -6,6 +6,7 @@ import type { RootRoutes } from '../navigation/types';
 import { useStore } from '../state/Store';
 import { Button, Copy, Empty, Heading, Page } from '../ui/components';
 import { usePalette } from '../ui/theme';
+import { notificationTarget } from '../navigation/notificationTarget';
 export function InboxScreen() {
   const { state, run, refresh } = useStore();
   const c = usePalette();
@@ -38,8 +39,9 @@ export function InboxScreen() {
           accessibilityRole="button"
           accessibilityLabel={`${n.read ? '' : 'Unread: '}${n.title}. ${n.body}`}
           onPress={() => {
-            if (n.data.orderId) nav.navigate('Order', { orderId: n.data.orderId });
-            else if (n.data.listingId) nav.navigate('Product', { listingId: n.data.listingId });
+            const target = notificationTarget(n.data, state);
+            if (target.screen === 'Order') nav.navigate('Order', target.params);
+            else if (target.screen === 'Product') nav.navigate('Product', target.params);
           }}
           style={{
             padding: 16,
