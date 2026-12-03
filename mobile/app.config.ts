@@ -16,9 +16,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: demo ? 'HostelBite Demo' : 'HostelBite',
     slug: 'hostelbite',
-    version: '0.2.0',
+    version: '0.3.0',
     android: {
       ...config.android,
+      versionCode: 2,
       ...(process.env.GOOGLE_SERVICES_JSON
         ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
         : {}),

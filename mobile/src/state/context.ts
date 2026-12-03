@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import type { Marketplace, Command } from '../domain/marketplace';
+import type { Marketplace, Command, PageCursor } from '../domain/marketplace';
 export type Result = { ok: true } | { ok: false; error: string };
 export type Store = {
   state: Marketplace;
@@ -14,6 +14,17 @@ export type Store = {
   retrySave: () => void;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
+  loadPage?: (
+    collection: 'listings' | 'orders',
+    cursor: PageCursor | null,
+    filters?: {
+      search_text?: string;
+      category_filter?: string | null;
+      max_price?: number | null;
+      upi_only?: boolean;
+    },
+  ) => Promise<{ ids: string[]; nextCursor: PageCursor | null }>;
   serverOffset: number;
+  loadDetail?: (collection: 'listings' | 'orders', id: string) => Promise<void>;
 };
 export const Context = createContext<Store | null>(null);

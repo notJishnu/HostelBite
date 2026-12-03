@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 import { backend, clearPhotoCache, hydratePhotos, uploadPhoto } from '../services/backend';
-import type { Command, Marketplace } from '../domain/marketplace';
+import type { Command, Marketplace, PageCursor } from '../domain/marketplace';
 import { Context, type Result } from './context';
 import { unregisterNotifications } from '../services/notifications';
 import { secureStorage } from '../services/secureStorage';
@@ -52,7 +52,7 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
     if (!backend || !currentUser.current || locked.current) return;
     const epoch = generation.current;
     const seq = ++sequence.current;
-    const { data, error } = await backend.rpc('hb_snapshot').then(
+    const { data, error } = await backend.rpc('hb_snapshot_v2').then(
       (result) => result,
       () => ({ data: null, error: true }),
     );
@@ -63,6 +63,60 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
     }
     await apply(data as Marketplace, epoch, seq);
   }, [apply]);
+  const loadPage = useCallback(
+    async (collection: 'listings' | 'orders', cursor: PageCursor | null, filters = {}) => {
+      if (!backend || !currentUser.current) throw new Error('Sign in to continue.');
+      const epoch = generation.current;
+      const revision = sequence.current;
+      const { data, error } = await backend.rpc('hb_page_v1', {
+        collection,
+        page_size: 20,
+        cursor_time: cursor?.time ?? null,
+        cursor_id: cursor?.id ?? null,
+        ...filters,
+      });
+      if (error) throw new Error('Could not load this page. Check your connection and retry.');
+      if (epoch !== generation.current || revision !== sequence.current)
+        throw new Error('Your data changed. Refresh this page and try again.');
+      const hydrated =
+        collection === 'listings'
+          ? await hydratePhotos({ ...latest.current, listings: data.items })
+          : null;
+      if (epoch !== generation.current || revision !== sequence.current)
+        throw new Error('Your data changed. Refresh this page and try again.');
+      const items = hydrated?.listings ?? data.items;
+      const merged = new Map(latest.current[collection].map((item) => [item.id, item]));
+      for (const item of items) merged.set(item.id, item);
+      const next = { ...latest.current, [collection]: [...merged.values()] } as Marketplace;
+      latest.current = next;
+      setState(next);
+      return {
+        ids: data.items.map((item: { id: string }) => item.id),
+        nextCursor: data.nextCursor,
+      };
+    },
+    [],
+  );
+  const loadDetail = useCallback(async (collection: 'listings' | 'orders', id: string) => {
+    if (!backend || !currentUser.current) return;
+    const epoch = generation.current;
+    const revision = sequence.current;
+    const { data, error } = await backend.rpc('hb_detail_v1', { collection, target_id: id });
+    if (error) throw new Error('Could not load details. Check your connection and retry.');
+    if (!data || epoch !== generation.current || revision !== sequence.current) return;
+    const hydrated =
+      collection === 'listings'
+        ? await hydratePhotos({ ...latest.current, listings: [data] })
+        : null;
+    if (epoch !== generation.current || revision !== sequence.current) return;
+    const item = hydrated?.listings[0] ?? data;
+    const next = {
+      ...latest.current,
+      [collection]: [...latest.current[collection].filter((row) => row.id !== id), item],
+    } as Marketplace;
+    latest.current = next;
+    setState(next);
+  }, []);
   useEffect(() => {
     if (!backend) return;
     let alive = true;
@@ -202,7 +256,7 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
           ok: false,
           error: 'Your sign-in changed. Sign in again to confirm the saved action.',
         };
-      const { data, error } = await backend.rpc('hb_command', {
+      const { data, error } = await backend.rpc('hb_command_v2', {
         command: entry.command,
         request_id: entry.id,
       });
@@ -267,6 +321,8 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
         busy,
         run,
         refresh,
+        loadPage,
+        loadDetail,
         serverOffset,
         retrySave: () => void retryLoad(),
         signOut,

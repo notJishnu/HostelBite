@@ -7,6 +7,7 @@ import { activeOrder, payments, person, type Command, type Payment } from '../do
 import { uid, useMe, useStore } from '../state/Store';
 import { Button, Chip, Copy, Empty, Field, Heading, Notice, Page, common } from '../ui/components';
 import { usePalette } from '../ui/theme';
+import { backend } from '../services/backend';
 
 function ProfileForm({ onboarding = false }: { onboarding?: boolean }) {
   const { state, run, mode } = useStore();
@@ -250,6 +251,8 @@ export function AdminScreen() {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
+  const [health, setHealth] = useState<Record<string, number | null> | null>(null);
+  const [healthError, setHealthError] = useState('');
   if (!me.admin)
     return (
       <Page>
@@ -274,6 +277,45 @@ export function AdminScreen() {
   return (
     <Page>
       <Heading title="Team admin" subtitle="Hostels, selling access, and student reports." />
+      {mode === 'live' && (
+        <View style={{ gap: 12 }}>
+          <Copy size={22} bold>
+            Service health
+          </Copy>
+          <Button
+            title="Check order and push health"
+            kind="outline"
+            onPress={async () => {
+              setHealthError('');
+              const { data, error } = await backend!.rpc('hb_health_v1');
+              if (error) {
+                setHealth(null);
+                setHealthError(
+                  'Health check unavailable. Check the connection and whether the monitoring migration is deployed.',
+                );
+              } else setHealth(data);
+            }}
+          />
+          {healthError ? <Notice error text={healthError} /> : null}
+          {health && (
+            <>
+              <Copy muted>Checked {new Date(health.checkedAt!).toLocaleString('en-IN')}</Copy>
+              <Copy>Overdue orders: {health.overdueOrders}</Copy>
+              <Copy>
+                Push waiting: {health.pushWaiting} · exhausted retries: {health.pushExhausted}
+              </Copy>
+              <Copy>
+                Push receipt errors: {health.pushReceiptErrors} · expired leases:{' '}
+                {health.expiredPushLeases}
+              </Copy>
+              <Copy size={13} muted>
+                Counts are checked on demand. Waiting jobs may be normal; exhausted retries or
+                overdue orders need investigation.
+              </Copy>
+            </>
+          )}
+        </View>
+      )}
       {mode === 'demo' && (
         <Notice text="Local demo administration only. Production roles must be assigned and enforced on the server." />
       )}

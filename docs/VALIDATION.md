@@ -18,7 +18,7 @@ The earlier `mobile/scripts/preview-check.mjs` requires a demo-mode web export i
 
 Native Google callbacks/session refresh/logout, process-kill retry recovery, authenticated cross-device purchases/chat, real photo uploads, account deletion, scheduled push delivery, and notification taps need end-to-end tests. Notification listeners and safe routing are now implemented, including cold-start responses, duplicate-response suppression, and session-change checks; delivery and navigation still require physical-device verification. Google provider credentials are saved and verified through browser sign-in; push credentials remain pending.
 
-The first live Android preview build was submitted to Expo on 3 December 2026: [build 49d48637](https://expo.dev/accounts/jishnu_guha/projects/hostelbite/builds/49d48637-ec96-4b4e-8cd8-e8884bc06672). Signing credentials and the preview Supabase environment are configured. The latest check reports `IN_QUEUE`; an APK is not yet available.
+The first live Android preview build completed successfully on Expo: [build 49d48637](https://expo.dev/accounts/jishnu_guha/projects/hostelbite/builds/49d48637-ec96-4b4e-8cd8-e8884bc06672). Signing credentials and the preview Supabase environment are configured. The APK is downloaded as `artifacts/HostelBite.apk` (79,176,683 bytes); its archive contains AndroidManifest.xml and classes.dex. Use the filename `HostelBite.apk` when distributing downloads. Physical-device testing remains pending.
 
 No Android SDK/emulator is configured and no physical-device validation has occurred. Test Back navigation, keyboard avoidance, safe areas, TalkBack, font scaling, image picker permissions, persistence/resume, and realistic listing/history sizes. Web exports do not replace native testing.
 

@@ -73,6 +73,7 @@ export interface Report {
   resolved: boolean;
 }
 export interface Marketplace {
+  pageCursors?: { listings: PageCursor | null; orders: PageCursor | null };
   serverNow?: number;
   preferences?: { orderAlerts: boolean; chatAlerts: boolean; listingAlerts: boolean };
   notifications?: {
@@ -95,6 +96,7 @@ export interface Marketplace {
   reports: Report[];
   follows: string[];
 }
+export type PageCursor = { time: string; id: string };
 export const REQUEST_MS = 15 * 60_000;
 export const PICKUP_MS = 30 * 60_000;
 export const categories: Category[] = ['Snacks', 'Drinks', 'Instant food', 'Sweet treats'];

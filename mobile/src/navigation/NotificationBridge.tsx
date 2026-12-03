@@ -54,6 +54,11 @@ export function NotificationBridge({
           if (seen.size > 100) seen.delete(seen.values().next().value!);
           const userId = latest.current.state.currentUserId;
           await latest.current.refresh().catch(() => {});
+          const data = response.notification.request.content.data ?? {};
+          if (typeof data.orderId === 'string')
+            await latest.current.loadDetail?.('orders', data.orderId).catch(() => {});
+          else if (typeof data.listingId === 'string')
+            await latest.current.loadDetail?.('listings', data.listingId).catch(() => {});
           if (
             disposed ||
             sequence !== responseSequence ||

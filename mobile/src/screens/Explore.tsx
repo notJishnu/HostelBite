@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useNavigation, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -20,6 +20,7 @@ import {
   common,
 } from '../ui/components';
 import { usePalette } from '../ui/theme';
+import { useServerPage } from '../state/useServerPage';
 type Nav = NativeStackNavigationProp<RootRoutes>;
 
 export function ExploreScreen() {
@@ -30,20 +31,42 @@ export function ExploreScreen() {
   const cart = useCart();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<Category | 'All'>('All');
-  const { width } = useWindowDimensions();
-  const listings = state.listings.filter((l) => {
-    const seller = person(state, l.sellerId);
-    return (
-      l.hostelId === me.hostelId &&
-      l.sellerId !== me.id &&
-      l.published &&
-      l.stock > 0 &&
-      seller.open &&
-      !seller.suspended &&
-      (category === 'All' || l.category === category) &&
-      `${l.name} ${seller.name}`.toLowerCase().includes(search.toLowerCase())
-    );
+  const [sort, setSort] = useState<'Name' | 'Price: low first' | 'Price: high first'>('Name');
+  const [budget, setBudget] = useState(false);
+  const [upi, setUpi] = useState(false);
+  const [limit, setLimit] = useState(20);
+  const page = useServerPage('listings', {
+    search_text: search.trim(),
+    category_filter: category === 'All' ? null : category,
+    max_price: budget ? 5000 : null,
+    upi_only: upi,
   });
+  useEffect(() => setLimit(20), [search, category, sort, budget, upi]);
+  const { width } = useWindowDimensions();
+  const listings = state.listings
+    .filter((l) => {
+      const seller = person(state, l.sellerId);
+      return (
+        l.hostelId === me.hostelId &&
+        (!page.enabled || page.ids.includes(l.id)) &&
+        l.sellerId !== me.id &&
+        l.published &&
+        l.stock > 0 &&
+        seller.open &&
+        !seller.suspended &&
+        (!budget || l.price <= 5000) &&
+        (!upi || seller.payment !== 'Cash') &&
+        (category === 'All' || l.category === category) &&
+        `${l.name} ${seller.name}`.toLowerCase().includes(search.trim().toLowerCase())
+      );
+    })
+    .sort((a, b) =>
+      sort === 'Price: low first'
+        ? a.price - b.price || a.name.localeCompare(b.name)
+        : sort === 'Price: high first'
+          ? b.price - a.price || a.name.localeCompare(b.name)
+          : a.name.localeCompare(b.name),
+    );
   return (
     <Page>
       <View style={common.between}>
@@ -112,15 +135,61 @@ export function ExploreScreen() {
           {listings.length} items
         </Copy>
       </View>
-      {listings.length === 0 ? (
-        <Empty
-          icon="search"
-          title="Nothing here just yet"
-          text="Try another search or category. Only in-stock items from open sellers appear here."
-        />
+      <View style={common.wrap}>
+        <Chip title="₹50 or less" selected={budget} onPress={() => setBudget(!budget)} />
+        <Chip title="Accepts UPI" selected={upi} onPress={() => setUpi(!upi)} />
+      </View>
+      {page.enabled && (
+        <Copy size={13} muted>
+          Sort applies to loaded results. Load more to see additional matches.
+        </Copy>
+      )}
+      {page.loading && <Copy accessibilityLiveRegion="polite">Loading food…</Copy>}
+      {page.error && (
+        <>
+          <Notice error text={page.error} />
+          <Button title="Retry food search" kind="outline" onPress={page.retry} />
+        </>
+      )}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 8 }}
+      >
+        {(['Name', 'Price: low first', 'Price: high first'] as const).map((value) => (
+          <Chip
+            key={value}
+            title={value}
+            selected={sort === value}
+            onPress={() => setSort(value)}
+          />
+        ))}
+      </ScrollView>
+      {listings.length === 0 && !page.loading && !page.error ? (
+        <View style={{ gap: 12 }}>
+          <Empty
+            icon="search"
+            title={
+              search || category !== 'All' || budget || upi
+                ? 'No matching food'
+                : 'No food available right now'
+            }
+            text="Only in-stock items from open sellers in your hostel appear here. Try clearing filters or refresh for new listings."
+          />
+          <Button
+            title="Clear search and filters"
+            kind="outline"
+            onPress={() => {
+              setSearch('');
+              setCategory('All');
+              setBudget(false);
+              setUpi(false);
+            }}
+          />
+        </View>
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-          {listings.map((item) => {
+          {listings.slice(0, limit).map((item) => {
             const seller = person(state, item.sellerId);
             return (
               <Pressable
@@ -163,6 +232,24 @@ export function ExploreScreen() {
           })}
         </View>
       )}
+      {listings.length > limit && (
+        <Button
+          title={`Show more food (${listings.length - limit} remaining)`}
+          kind="outline"
+          onPress={() => setLimit(limit + 20)}
+        />
+      )}
+      {page.hasMore && (
+        <Button
+          title="Load more matching food"
+          kind="outline"
+          disabled={page.loading}
+          onPress={async () => {
+            await page.more();
+            setLimit((n) => n + 20);
+          }}
+        />
+      )}
       {mode === 'demo' ? (
         <Notice text="Local demo · Sample people, hostels, and products. No real orders or payments are sent." />
       ) : (
@@ -173,7 +260,7 @@ export function ExploreScreen() {
 }
 
 export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product'> }) {
-  const { state, run, mode } = useStore();
+  const { state, run, mode, loadDetail } = useStore();
   const me = useMe();
   const cart = useCart();
   const nav = useNavigation<Nav>();
@@ -185,12 +272,28 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
   const item = state.listings.find(
     (l) => l.id === route.params.listingId && l.hostelId === me.hostelId,
   );
+  const [detailLoading, setDetailLoading] = useState(false);
+  useEffect(() => {
+    if (item || !loadDetail) return;
+    let cancelled = false;
+    setDetailLoading(true);
+    void loadDetail('listings', route.params.listingId)
+      .catch(() => {
+        if (!cancelled) setError('Could not load this item. Check your connection and reopen it.');
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [Boolean(item), loadDetail, route.params.listingId, state.serverNow]);
   if (!item)
     return (
       <Page>
         <Empty
-          title="Item unavailable"
-          text="This listing is no longer available in your hostel."
+          title={detailLoading ? 'Loading item…' : 'Item unavailable'}
+          text={error || 'This listing is no longer available in your hostel.'}
         />
       </Page>
     );
@@ -339,6 +442,16 @@ export function CartScreen() {
     ...i,
     listing: state.listings.find((l) => l.id === i.listingId)!,
   }));
+  if (products.some((p) => !p.listing))
+    return (
+      <Page>
+        <Empty
+          title="Your bag needs a refresh"
+          text="Some items are no longer loaded or available. Empty the bag and select the available food again."
+        />
+        <Button title="Empty bag" onPress={cart.clear} />
+      </Page>
+    );
   if (!products.length)
     return (
       <Page>

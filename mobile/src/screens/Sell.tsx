@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Switch, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { useNavigation, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootRoutes } from '../navigation/types';
-import { categories, money, type Category } from '../domain/marketplace';
+import { activeOrder, categories, money, total, type Category } from '../domain/marketplace';
 import { uid, useMe, useStore } from '../state/Store';
 import {
   Button,
@@ -29,6 +30,10 @@ export function SellScreen() {
   const products = state.listings.filter(
     (l) => l.sellerId === me.id && l.hostelId === me.hostelId && l.published,
   );
+  const queue = state.orders
+    .filter((o) => o.sellerId === me.id && activeOrder(o))
+    .sort((a, b) => a.deadline - b.deadline);
+  const completed = state.orders.filter((o) => o.sellerId === me.id && o.status === 'completed');
   return (
     <Page>
       <Heading title="Your little snack shop" subtitle={`Room ${me.room} · ${me.payment}`} />
@@ -59,6 +64,39 @@ export function SellScreen() {
         />
       )}
       {error ? <Notice error text={error} /> : null}
+      <Copy bold>
+        {queue.length} active orders · {products.filter((p) => p.stock > 0 && p.stock <= 3).length}{' '}
+        items low on stock
+      </Copy>
+      <Copy muted>
+        Recorded completed sales: {money(completed.reduce((sum, o) => sum + total(o), 0))} ·{' '}
+        {completed.length} pickups
+      </Copy>
+      {queue.length > 0 && (
+        <Copy size={22} bold>
+          Orders needing attention
+        </Copy>
+      )}
+      {queue.slice(0, 20).map((order) => (
+        <View key={order.id} style={{ gap: 8 }}>
+          <Copy bold>
+            {order.status === 'pending' ? 'New request' : 'Awaiting pickup'} · {money(total(order))}
+          </Copy>
+          <Copy>{order.lines.map((line) => `${line.quantity} × ${line.name}`).join(', ')}</Copy>
+          <Copy muted>
+            Deadline{' '}
+            {new Date(order.deadline).toLocaleTimeString('en-IN', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </Copy>
+          <Button
+            title="Review order"
+            kind="outline"
+            onPress={() => nav.navigate('Order', { orderId: order.id })}
+          />
+        </View>
+      ))}
       <Button
         title="List a food item"
         icon="plus"
@@ -150,14 +188,20 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
         allowsEditing: true,
         aspect: [4, 3],
         quality: 0.7,
-        base64: true,
       });
       if (!result.canceled) {
         const asset = result.assets[0];
-        if (!asset.base64) throw new Error('Photo could not be read. Try another image.');
-        if (asset.base64.length > 1_500_000)
-          throw new Error('Use a smaller photo (under about 1 MB).');
-        setPhoto(`data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}`);
+        const resized = await manipulateAsync(
+          asset.uri,
+          asset.width > 1200 || asset.height > 1200
+            ? [{ resize: asset.width >= asset.height ? { width: 1200 } : { height: 1200 } }]
+            : [],
+          { compress: 0.7, format: SaveFormat.JPEG, base64: true },
+        );
+        if (!resized.base64) throw new Error('Photo could not be read. Try another image.');
+        if (resized.base64.length > 2_700_000)
+          throw new Error('This photo is still too large. Choose a simpler photo and try again.');
+        setPhoto(`data:image/jpeg;base64,${resized.base64}`);
         setError('');
       }
     } catch (e) {
@@ -167,8 +211,16 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
     }
   }
   async function submit() {
+    if (name.trim().length < 2 || (!photo && !existing?.photoPath)) {
+      setError('Add a product name of at least two characters and a clear product photo.');
+      return;
+    }
     if (!sealed) {
       setError('Confirm that this is an unopened packaged food or non-alcoholic drink.');
+      return;
+    }
+    if (Number(price) <= 0 || Number(price) > 1000 || Number(stock) > 999) {
+      setError('Price must be above ₹0 and at most ₹1,000. Stock must be between 0 and 999.');
       return;
     }
     if (!/^\d+(\.\d{1,2})?$/.test(price) || !/^\d+$/.test(stock)) {
@@ -181,7 +233,7 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
         id: listingId,
         sellerId: me.id,
         hostelId: me.hostelId,
-        name,
+        name: name.trim(),
         description: description.trim(),
         category,
         price: Math.round(Number(price) * 100),

@@ -25,6 +25,7 @@ import {
   common,
 } from '../ui/components';
 import { usePalette } from '../ui/theme';
+import { useServerPage } from '../state/useServerPage';
 const labels: Record<Status, string> = {
   pending: 'Waiting for seller',
   accepted: 'Ready for pickup',
@@ -39,9 +40,21 @@ export function OrdersScreen() {
   const c = usePalette();
   const nav = useNavigation<NativeStackNavigationProp<RootRoutes>>();
   const [mode, setMode] = useState<'buying' | 'selling'>('buying');
-  const orders = state.orders.filter((o) =>
-    mode === 'buying' ? o.buyerId === me.id : o.sellerId === me.id,
-  );
+  const [activeOnly, setActiveOnly] = useState(true);
+  const [limit, setLimit] = useState(20);
+  const page = useServerPage('orders');
+  useEffect(() => setLimit(20), [mode, activeOnly]);
+  const orders = state.orders
+    .filter(
+      (o) =>
+        (mode === 'buying' ? o.buyerId === me.id : o.sellerId === me.id) &&
+        (!activeOnly || activeOrder(o)),
+    )
+    .sort(
+      (a, b) =>
+        Number(activeOrder(b)) - Number(activeOrder(a)) ||
+        (activeOrder(a) ? a.deadline - b.deadline : b.createdAt - a.createdAt),
+    );
   return (
     <Page>
       <Heading title="Your orders" subtitle="From request to your next snack break." />
@@ -49,10 +62,23 @@ export function OrdersScreen() {
         <Chip title="Buying" selected={mode === 'buying'} onPress={() => setMode('buying')} />
         <Chip title="Selling" selected={mode === 'selling'} onPress={() => setMode('selling')} />
       </View>
+      {page.loading && !activeOnly && (
+        <Copy accessibilityLiveRegion="polite">Loading order history…</Copy>
+      )}
+      {page.error && (
+        <>
+          <Notice error text={page.error} />
+          <Button title="Retry order history" kind="outline" onPress={page.retry} />
+        </>
+      )}
+      <View style={common.wrap}>
+        <Chip title="Active" selected={activeOnly} onPress={() => setActiveOnly(true)} />
+        <Chip title="All orders" selected={!activeOnly} onPress={() => setActiveOnly(false)} />
+      </View>
       {orders.length === 0 ? (
         <Empty
           icon="clipboard"
-          title="No orders yet"
+          title={activeOnly ? 'No active orders' : 'No orders yet'}
           text={
             mode === 'buying'
               ? 'Your food requests will appear here. Start by exploring your hostel’s available food.'
@@ -60,7 +86,7 @@ export function OrdersScreen() {
           }
         />
       ) : (
-        orders.map((order) => (
+        orders.slice(0, limit).map((order) => (
           <Pressable
             key={order.id}
             accessibilityRole="button"
@@ -102,12 +128,26 @@ export function OrdersScreen() {
           </Pressable>
         ))
       )}
+      {orders.length > limit && (
+        <Button title="Show more orders" kind="outline" onPress={() => setLimit(limit + 20)} />
+      )}
+      {!activeOnly && page.hasMore && (
+        <Button
+          title="Load older orders"
+          kind="outline"
+          disabled={page.loading}
+          onPress={async () => {
+            await page.more();
+            setLimit((n) => n + 20);
+          }}
+        />
+      )}
     </Page>
   );
 }
 
 export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }) {
-  const { state, run, mode, serverOffset } = useStore();
+  const { state, run, mode, serverOffset, loadDetail } = useStore();
   const me = useMe();
   const c = usePalette();
   const [error, setError] = useState('');
@@ -118,6 +158,23 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
   const [stars, setStars] = useState(0);
   const [review, setReview] = useState('');
   const [now, setNow] = useState(Date.now());
+  const missing = !state.orders.some((o) => o.id === route.params.orderId);
+  const [detailLoading, setDetailLoading] = useState(false);
+  useEffect(() => {
+    if (!missing || !loadDetail) return;
+    let cancelled = false;
+    setDetailLoading(true);
+    void loadDetail('orders', route.params.orderId)
+      .catch(() => {
+        if (!cancelled) setError('Could not load this order. Check your connection and reopen it.');
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [missing, loadDetail, route.params.orderId, state.serverNow]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -129,7 +186,10 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
   if (!order)
     return (
       <Page>
-        <Empty title="Order unavailable" text="This order is not available for your account." />
+        <Empty
+          title={detailLoading ? 'Loading order…' : 'Order unavailable'}
+          text={error || 'This order is not available for your account.'}
+        />
       </Page>
     );
   const seller = person(state, order.sellerId);

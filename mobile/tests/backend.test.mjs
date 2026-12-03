@@ -23,7 +23,7 @@ async function command(user, c, key = randomUUID()) {
     user,
     async () =>
       (
-        await db.query('select public.hb_command($1::jsonb,$2::uuid) as result', [
+        await db.query('select public.hb_command_v2($1::jsonb,$2::uuid) as result', [
           JSON.stringify(c),
           key,
         ])
@@ -49,6 +49,10 @@ before(async () => {
     '202612010002_commands.sql',
     '202612010003_operations.sql',
     '202612010005_realtime.sql',
+    '202612030006_pages_monitoring.sql',
+    '202612030007_bounded_snapshot.sql',
+    '202612030008_bounded_commands.sql',
+    '202612030009_detail.sql',
   ])
     await db.exec(
       await readFile(new URL(`../../supabase/migrations/${file}`, import.meta.url), 'utf8'),
@@ -108,6 +112,78 @@ before(async () => {
     true,
   );
   await command(seller, { type: 'availability', open: true });
+});
+
+test('keyset pages enforce audience, cursor completeness and bounded sizes; health is admin-only', async () => {
+  await db.exec(`insert into private.listings(id,seller_id,hostel_id,name,category,price,stock,photo,created_at)
+    select 'page-'||n,'${seller}','a','Page snack '||n,'Snacks',100,2,'photo', '2026-01-01'::timestamptz
+    from generate_series(1,7) n; update private.profiles set open=true where id='${seller}';`);
+  const page = (cursor = {}) =>
+    as(
+      buyer,
+      async () =>
+        (
+          await db.query('select public.hb_page_v1($1,3,$2,$3,$4) as result', [
+            'listings',
+            cursor.time ?? null,
+            cursor.id ?? null,
+            'Page snack',
+          ])
+        ).rows[0].result,
+    );
+  const first = await page();
+  const second = await page(first.nextCursor);
+  const third = await page(second.nextCursor);
+  assert.equal(first.items.length, 3);
+  assert.equal(second.items.length, 3);
+  assert.equal(third.items.length, 1);
+  assert.equal(third.nextCursor, null);
+  assert.equal(new Set([...first.items, ...second.items, ...third.items].map((x) => x.id)).size, 7);
+  await db.query('update private.profiles set hostel_id=$1 where id=$2', ['b', other]);
+  await as(other, async () => {
+    const result = (
+      await db.query("select public.hb_page_v1('listings',20,null,null,'Page snack') as r")
+    ).rows[0].r;
+    assert.equal(result.items.length, 0);
+  });
+  await db.query('update private.profiles set hostel_id=$1 where id=$2', ['a', other]);
+  await assert.rejects(as(buyer, () => db.query("select public.hb_page_v1('orders',51)")));
+  await assert.rejects(
+    as(buyer, () => db.query("select public.hb_page_v1('orders',20,now(),null)")),
+  );
+  await assert.rejects(as(buyer, () => db.query('select public.hb_health_v1()')));
+  const health = await as(
+    admin,
+    async () => (await db.query('select public.hb_health_v1() as r')).rows[0].r,
+  );
+  assert.equal(typeof health.overdueOrders, 'number');
+  await db.exec("delete from private.listings where id like 'page-%'");
+});
+
+test('bounded snapshot retains active orders beyond the history page and caps the feed', async () => {
+  await db.exec(`insert into private.listings(id,seller_id,hostel_id,name,category,price,stock,photo)
+    select 'bounded-list-'||n,'${seller}','a','Bounded snack','Snacks',100,2,'photo' from generate_series(1,25) n;
+    insert into private.orders(id,buyer_id,seller_id,hostel_id,room,payment,status,created_at,deadline)
+    select 'bounded-order-'||n,'${buyer}','${seller}','a','12','Cash','completed',now(),now() from generate_series(1,25) n;
+    insert into private.orders(id,buyer_id,seller_id,hostel_id,room,payment,status,created_at,deadline)
+    values('bounded-active','${buyer}','${seller}','a','12','Cash','pending',now()-interval '1 day',now()+interval '1 minute');`);
+  const snapshot = await as(
+    buyer,
+    async () => (await db.query('select public.hb_snapshot_v2() as r')).rows[0].r,
+  );
+  assert.equal(snapshot.listings.length, 20);
+  assert.equal(snapshot.orders.length, 21);
+  assert.ok(snapshot.orders.some((o) => o.id === 'bounded-active'));
+  assert.ok(snapshot.pageCursors.orders);
+  assert.ok(snapshot.pageCursors.listings);
+  const orders = await as(
+    other,
+    async () => (await db.query("select public.hb_page_v1('orders') as r")).rows[0].r,
+  );
+  assert.equal(orders.items.length, 0);
+  await db.exec(
+    "delete from private.orders where id like 'bounded-%'; delete from private.listings where id like 'bounded-%'",
+  );
 });
 after(() => db.close());
 test('direct student table access and privileged job execution are denied', async () => {
