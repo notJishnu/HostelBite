@@ -22,9 +22,9 @@ Deno.serve(async request => {
         for (const r of receipts) { const item=payload.data?.[r.ticket]; if (item) await rpc('hb_finish_receipt',{job_id:r.id,failure:item.status==='error' ? item.details?.error??'Push receipt error' : null}); }
       }
     }
-    const jobs = await rpc('hb_claim_push',{batch_size:50}) as {id:number;lease:string;token:string;title:string;body:string;data:unknown}[];
+    const jobs = await rpc('hb_claim_push',{batch_size:50}) as {id:number;lease:string;token:string;title:string;body:string;data:unknown;category:string;userId:string}[];
     if (!jobs.length) return Response.json({processed:0});
-    const response = await fetch('https://exp.host/--/api/v2/push/send',{method:'POST',headers,body:JSON.stringify(jobs.map(j=>({to:j.token,title:j.title,body:j.body,data:j.data,sound:'default',channelId:'marketplace'}))),signal:AbortSignal.timeout(20000)});
+    const response = await fetch('https://exp.host/--/api/v2/push/send',{method:'POST',headers,body:JSON.stringify(jobs.map(j=>({to:j.token,title:j.title,body:j.body,data:{...(j.data && typeof j.data==='object' && !Array.isArray(j.data)?j.data:{}),recipientUserId:j.userId},sound:'default',channelId:'marketplace',priority:['order','chat','operations'].includes(j.category)?'high':'normal'}))),signal:AbortSignal.timeout(20000)});
     const payload = response.ok ? await response.json() : null;
     for (const [index,job] of jobs.entries()) {
       const ticket=payload?.data?.[index];

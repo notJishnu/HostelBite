@@ -20,11 +20,11 @@ Reference: [Supabase Google OAuth documentation](https://supabase.com/docs/guide
 
 Expo project `@jishnu_guha/hostelbite` is linked in `mobile/app.json` (ID `7379f85c-e6a8-458f-b55f-e0e5ea1dc420`). The public Supabase URL and publishable key are configured in the EAS preview environment, and an Android signing keystore was generated on Expo. Configure the production environment separately before a production build. No paid plan has been enabled.
 
-Set up Firebase Cloud Messaging v1 for Android package `com.hostelbite.app` and Expo credentials. Upload the matching `google-services.json` as an EAS file environment variable named `GOOGLE_SERVICES_JSON`; app.config.ts passes its build-time path to Android. Live EAS builds reject missing public Supabase settings instead of producing an unusable sign-in screen. The linked project ID is available to notifications without a separate local environment override.
+Firebase Cloud Messaging v1 is configured for Android package `com.hostelbite.app` in Firebase project `first-fuze-516516-e0` on the no-cost Spark plan. The matching `google-services.json` is saved as the EAS preview file variable `GOOGLE_SERVICES_JSON`, and the dedicated FCM service-account key is assigned in Expo. Live EAS builds reject missing public Supabase settings. The linked project ID is available to notifications without a separate local environment override.
 
 This app requests notification permission when the student selects Enable notifications and currently requires a physical phone for registration. Test an installed development/preview build, not Expo Go. See [Expo push setup](https://docs.expo.dev/push-notifications/push-notifications-setup/).
 
-Generate a strong `HB_WORKER_SECRET` privately, save it in Supabase Edge Function secrets, and store the same value in Supabase Vault for scheduled pg_net requests. Never add it to client variables. The dispatcher expects `Authorization: Bearer <worker secret>`. Schedule its HTTP invocation once a minute after credentials are ready. The independent SQL order-expiry job is already active. Set `EXPO_ACCESS_TOKEN` if enabling Expo push security.
+The user saved `HB_WORKER_SECRET` privately in Supabase Edge Function secrets and the matching value in Vault as `hostelbite_push_worker_secret`. The dispatcher runs once a minute and its authorization was verified with HTTP 200. Never add these values to client variables. `supabase/configure-push.sql` configures the job; `supabase/configure-monitoring.sql` runs operational checks every five minutes. Set `EXPO_ACCESS_TOKEN` separately if enabling Expo push security.
 
 ## Before inviting students
 

@@ -2,13 +2,13 @@
 
 Android-first packaged-food marketplace for KIIT hostels, built with Expo, React Native, TypeScript, and Supabase.
 
-## Current milestone: live backend and Google sign-in working
+## Current milestone: Phase 1 implementation complete
 
 The app includes same-hostel listings, a single-seller cart, orders, seller acceptance, fixed pickup deadlines, cancellation, order chat, reviews, following, reports, seller suspension, profile changes, and admin-created hostels. Live mode uses authenticated server operations; demo mode remains available separately.
 
 On 2 December 2026 the five database migrations and both Edge Functions were deployed to project `emjhjgcxdtrhiyoarmon`. All 17 private tables have RLS, photos use a private bucket, expiry and maintenance jobs are scheduled, and realtime invalidation is enabled. The administrator account `jishnuguha121@gmail.com` signed in successfully on 3 December 2026, activated its server-assigned role, and retained its session after a page reload.
 
-**Not ready for student launch yet:** Native sign-in still needs device testing, push credentials/scheduling are pending, and no installed APK or two-device purchase flow has been tested. KP-12 is the first live hostel; no fictional hostels were seeded. The administrator will enter their room later.
+Phase 1 adds server-paged search and sorting, seller tools, photo compression, safe network recovery, recipient-aware push, automatic health scans/admin alerts, and coarse app-error reporting. The live backend is deployed, and scheduled push delivery and opening the app were confirmed on the user's realme phone. At the user's request, the 0.3.1 APK build and installation are deferred until 5 December 2026; the phone remains on 0.3.0. KP-12 is the first live hostel; the administrator will enter their room later. See `docs/PHASE1.md` for implementation evidence and the remaining pilot acceptance tests.
 
 ## Run
 
@@ -35,10 +35,10 @@ npm run export:web
 node scripts/live-boundary-check.mjs
 ```
 
-There are 29 domain, PostgreSQL, retry, and notification-routing tests. The live boundary check uses only the public connection and no user session. See `docs/VALIDATION.md` for evidence and limitations.
+There are 39 domain, PostgreSQL, retry, notification, cache-isolation, and network-deadline tests. The live boundary check uses only the public connection and no user session. See `docs/VALIDATION.md` for evidence and limitations.
 
 ## Build and setup
 
-`mobile/eas.json` separates demo, development, preview APK, and production AAB profiles. Expo development-client support is installed. Link your Expo project and configure its environment before submitting an EAS build; no cloud build or paid plan has been started.
+`mobile/eas.json` separates demo, development, preview APK, and production AAB profiles. Expo project `@jishnu_guha/hostelbite` is linked, and preview credentials/environment are configured. No paid plan has been enabled. Production environment and store publication remain separate from the preview APK.
 
 Follow `docs/SETUP.md` for Google OAuth and remaining setup. `docs/BACKEND.md` explains the deployed architecture. `PRODUCT.md` and `DESIGN.md` retain the product and visual specifications.

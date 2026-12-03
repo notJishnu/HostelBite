@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
@@ -20,13 +20,28 @@ import {
   common,
 } from '../ui/components';
 import { usePalette } from '../ui/theme';
+import { backend } from '../services/backend';
 
 export function SellScreen() {
-  const { state, run } = useStore();
+  const { state, run, mode } = useStore();
   const me = useMe();
   const nav = useNavigation<NativeStackNavigationProp<RootRoutes>>();
   const c = usePalette();
   const [error, setError] = useState('');
+  const [summary, setSummary] = useState<{
+    completedPickups: number;
+    completedSales: number;
+  } | null>(null);
+  useEffect(() => {
+    if (mode !== 'live' || !backend) return;
+    let cancelled = false;
+    void backend.rpc('hb_seller_summary_v1').then(({ data, error }) => {
+      if (!cancelled) setSummary(error ? null : data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, me.id, state.serverNow]);
   const products = state.listings.filter(
     (l) => l.sellerId === me.id && l.hostelId === me.hostelId && l.published,
   );
@@ -69,8 +84,11 @@ export function SellScreen() {
         items low on stock
       </Copy>
       <Copy muted>
-        Recorded completed sales: {money(completed.reduce((sum, o) => sum + total(o), 0))} ·{' '}
-        {completed.length} pickups
+        {summary
+          ? `Completed sales: ${money(summary.completedSales)} · ${summary.completedPickups} pickups`
+          : mode === 'demo'
+            ? `Demo completed sales: ${money(completed.reduce((sum, o) => sum + total(o), 0))} · ${completed.length} pickups`
+            : 'Sales summary will load when connected.'}
       </Copy>
       {queue.length > 0 && (
         <Copy size={22} bold>
@@ -252,7 +270,7 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
         title={existing ? 'Edit your listing' : 'Something good to share?'}
         subtitle="Sealed food. Fair prices. Just a room away."
       />
-      {photo && (
+      {Boolean(photo) && (
         <FoodPhoto
           item={{
             id: '',

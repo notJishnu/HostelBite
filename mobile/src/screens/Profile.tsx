@@ -253,6 +253,10 @@ export function AdminScreen() {
   const [adminEmail, setAdminEmail] = useState('');
   const [health, setHealth] = useState<Record<string, number | null> | null>(null);
   const [healthError, setHealthError] = useState('');
+  const [monitor, setMonitor] = useState<{
+    activeAlerts: { code: string; count: number }[];
+    recentClientErrors: number;
+  } | null>(null);
   if (!me.admin)
     return (
       <Page>
@@ -287,16 +291,37 @@ export function AdminScreen() {
             kind="outline"
             onPress={async () => {
               setHealthError('');
-              const { data, error } = await backend!.rpc('hb_health_v1');
+              const [healthResult, monitorResult] = await Promise.all([
+                backend!.rpc('hb_health_v1'),
+                backend!.rpc('hb_monitor_v1'),
+              ]);
+              const { data, error } = healthResult;
               if (error) {
                 setHealth(null);
                 setHealthError(
                   'Health check unavailable. Check the connection and whether the monitoring migration is deployed.',
                 );
               } else setHealth(data);
+              setMonitor(monitorResult.error ? null : monitorResult.data);
             }}
           />
           {healthError ? <Notice error text={healthError} /> : null}
+          {monitor && (
+            <>
+              <Copy>App errors reported in 24 hours: {monitor.recentClientErrors}</Copy>
+              {monitor.activeAlerts.length ? (
+                monitor.activeAlerts.map((alert) => (
+                  <Notice
+                    key={alert.code}
+                    error
+                    text={`${alert.code.replaceAll('_', ' ')}: ${alert.count} affected`}
+                  />
+                ))
+              ) : (
+                <Copy muted>No active service alerts.</Copy>
+              )}
+            </>
+          )}
           {health && (
             <>
               <Copy muted>Checked {new Date(health.checkedAt!).toLocaleString('en-IN')}</Copy>
@@ -309,8 +334,9 @@ export function AdminScreen() {
                 {health.expiredPushLeases}
               </Copy>
               <Copy size={13} muted>
-                Counts are checked on demand. Waiting jobs may be normal; exhausted retries or
-                overdue orders need investigation.
+                Automatic checks run every five minutes and alert team admins when service problems
+                appear. Waiting jobs may be normal; exhausted retries or overdue orders need
+                investigation.
               </Copy>
             </>
           )}

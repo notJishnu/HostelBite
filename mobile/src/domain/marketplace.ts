@@ -96,7 +96,7 @@ export interface Marketplace {
   reports: Report[];
   follows: string[];
 }
-export type PageCursor = { time: string; id: string };
+export type PageCursor = { time: string; id: string; value?: string };
 export const REQUEST_MS = 15 * 60_000;
 export const PICKUP_MS = 30 * 60_000;
 export const categories: Category[] = ['Snacks', 'Drinks', 'Instant food', 'Sweet treats'];

@@ -40,6 +40,7 @@ export function ExploreScreen() {
     category_filter: category === 'All' ? null : category,
     max_price: budget ? 5000 : null,
     upi_only: upi,
+    sort_by: sort === 'Name' ? 'name' : sort === 'Price: low first' ? 'price_asc' : 'price_desc',
   });
   useEffect(() => setLimit(20), [search, category, sort, budget, upi]);
   const { width } = useWindowDimensions();
@@ -61,11 +62,13 @@ export function ExploreScreen() {
       );
     })
     .sort((a, b) =>
-      sort === 'Price: low first'
-        ? a.price - b.price || a.name.localeCompare(b.name)
-        : sort === 'Price: high first'
-          ? b.price - a.price || a.name.localeCompare(b.name)
-          : a.name.localeCompare(b.name),
+      page.enabled
+        ? page.ids.indexOf(a.id) - page.ids.indexOf(b.id)
+        : sort === 'Price: low first'
+          ? a.price - b.price || a.name.localeCompare(b.name)
+          : sort === 'Price: high first'
+            ? b.price - a.price || a.name.localeCompare(b.name)
+            : a.name.localeCompare(b.name),
     );
   return (
     <Page>
@@ -139,13 +142,8 @@ export function ExploreScreen() {
         <Chip title="₹50 or less" selected={budget} onPress={() => setBudget(!budget)} />
         <Chip title="Accepts UPI" selected={upi} onPress={() => setUpi(!upi)} />
       </View>
-      {page.enabled && (
-        <Copy size={13} muted>
-          Sort applies to loaded results. Load more to see additional matches.
-        </Copy>
-      )}
       {page.loading && <Copy accessibilityLiveRegion="polite">Loading food…</Copy>}
-      {page.error && (
+      {Boolean(page.error) && (
         <>
           <Notice error text={page.error} />
           <Button title="Retry food search" kind="outline" onPress={page.retry} />
@@ -274,7 +272,7 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
   );
   const [detailLoading, setDetailLoading] = useState(false);
   useEffect(() => {
-    if (item || !loadDetail) return;
+    if (!loadDetail) return;
     let cancelled = false;
     setDetailLoading(true);
     void loadDetail('listings', route.params.listingId)

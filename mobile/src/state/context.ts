@@ -22,6 +22,8 @@ export type Store = {
       category_filter?: string | null;
       max_price?: number | null;
       upi_only?: boolean;
+      sort_by?: 'name' | 'price_asc' | 'price_desc';
+      order_role?: 'buying' | 'selling';
     },
   ) => Promise<{ ids: string[]; nextCursor: PageCursor | null }>;
   serverOffset: number;

@@ -42,7 +42,7 @@ export function OrdersScreen() {
   const [mode, setMode] = useState<'buying' | 'selling'>('buying');
   const [activeOnly, setActiveOnly] = useState(true);
   const [limit, setLimit] = useState(20);
-  const page = useServerPage('orders');
+  const page = useServerPage('orders', { order_role: mode });
   useEffect(() => setLimit(20), [mode, activeOnly]);
   const orders = state.orders
     .filter(
@@ -65,7 +65,7 @@ export function OrdersScreen() {
       {page.loading && !activeOnly && (
         <Copy accessibilityLiveRegion="polite">Loading order history…</Copy>
       )}
-      {page.error && (
+      {Boolean(page.error) && (
         <>
           <Notice error text={page.error} />
           <Button title="Retry order history" kind="outline" onPress={page.retry} />
@@ -161,7 +161,7 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
   const missing = !state.orders.some((o) => o.id === route.params.orderId);
   const [detailLoading, setDetailLoading] = useState(false);
   useEffect(() => {
-    if (!missing || !loadDetail) return;
+    if (!loadDetail) return;
     let cancelled = false;
     setDetailLoading(true);
     void loadDetail('orders', route.params.orderId)
@@ -244,7 +244,7 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
       <Notice
         text={`Collect from Room ${order.room}. Pay using ${order.payment}. ${order.status === 'pending' ? 'Wait for acceptance before going to collect.' : 'The room and price above are the details agreed when you ordered.'}`}
       />
-      {order.reason && <Notice text={order.reason} />}
+      {Boolean(order.reason) && <Notice text={order.reason!} />}
       {error ? <Notice error text={error} /> : null}
       {isSeller && order.status === 'pending' && (
         <Button

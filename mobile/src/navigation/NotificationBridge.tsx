@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import type { NavigationContainerRefWithCurrent } from '@react-navigation/native';
 import type { NotificationResponse } from 'expo-notifications';
 import type { RootRoutes } from './types';
-import { notificationTarget } from './notificationTarget';
+import { notificationTarget, notificationVisible } from './notificationTarget';
 import { useStore } from '../state/Store';
 
 // Mounted only inside an authenticated, onboarded navigation tree.
@@ -33,13 +33,14 @@ export function NotificationBridge({
         if (disposed) return;
         notifications.setNotificationHandler({
           handleNotification: async (notification) => {
-            const visible =
-              notificationTarget(notification.request.content.data, latest.current.state).screen !==
-              'Inbox';
+            const visible = notificationVisible(
+              notification.request.content.data,
+              latest.current.state,
+            );
             return {
               shouldShowBanner: visible,
               shouldShowList: visible,
-              shouldPlaySound: false,
+              shouldPlaySound: visible,
               shouldSetBadge: false,
             };
           },

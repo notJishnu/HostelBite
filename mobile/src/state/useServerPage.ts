@@ -9,6 +9,8 @@ export function useServerPage(
     category_filter?: string | null;
     max_price?: number | null;
     upi_only?: boolean;
+    sort_by?: 'name' | 'price_asc' | 'price_desc';
+    order_role?: 'buying' | 'selling';
   } = {},
 ) {
   const { loadPage, state } = useStore();
@@ -20,19 +22,37 @@ export function useServerPage(
   const [retry, setRetry] = useState(0);
   const generation = useRef(0);
   const lock = useRef(false);
+  const depth = useRef(1);
+  const queryKey = useRef('');
   useEffect(() => {
     const epoch = ++generation.current;
     lock.current = false;
-    setIds([]);
-    setCursor(null);
+    const nextKey = `${collection}:${state.currentUserId}:${filterKey}`;
+    if (queryKey.current !== nextKey) {
+      queryKey.current = nextKey;
+      depth.current = 1;
+      setIds([]);
+      setCursor(null);
+    }
     setError('');
     if (!loadPage) return;
     setLoading(true);
     const timer = setTimeout(
       () => {
-        void loadPage(collection, null, JSON.parse(filterKey))
+        void (async () => {
+          let next: PageCursor | null = null;
+          const loaded: string[] = [];
+          for (let pageNumber = 0; pageNumber < depth.current; pageNumber++) {
+            const page = await loadPage(collection, next, JSON.parse(filterKey));
+            if (epoch !== generation.current) return null;
+            loaded.push(...page.ids);
+            next = page.nextCursor;
+            if (!next) break;
+          }
+          return { ids: [...new Set(loaded)], nextCursor: next };
+        })()
           .then((page) => {
-            if (epoch !== generation.current) return;
+            if (!page || epoch !== generation.current) return;
             setIds(page.ids);
             setCursor(page.nextCursor);
           })
@@ -62,6 +82,7 @@ export function useServerPage(
       if (epoch !== generation.current) return;
       setIds((old) => [...new Set([...old, ...page.ids])]);
       setCursor(page.nextCursor);
+      depth.current += 1;
     } catch {
       if (epoch === generation.current) setError('Could not load more results. Try again.');
     } finally {

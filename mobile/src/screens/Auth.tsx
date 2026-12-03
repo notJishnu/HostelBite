@@ -64,6 +64,12 @@ export function PrivacyContent() {
         details and photos, and anonymizes your profile and messages. Minimal transaction and
         moderation records remain without your name or room.
       </Copy>
+      <Copy>
+        To keep the app reliable, it reports coarse error codes, app version, and platform to
+        Supabase. Reports contain no chat text, photos, raw error messages, or device tokens and are
+        removed after seven days. Team admins receive service alerts when repeated errors or stuck
+        orders need attention.
+      </Copy>
       <Copy size={22} bold>
         Keep it safe and simple
       </Copy>

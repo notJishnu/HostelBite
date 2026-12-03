@@ -27,6 +27,7 @@ import { AuthScreen } from './src/screens/Auth';
 import { AccountScreen } from './src/screens/Account';
 import { InboxScreen } from './src/screens/Inbox';
 import { NotificationBridge } from './src/navigation/NotificationBridge';
+import { RecoveryBoundary } from './src/ui/RecoveryBoundary';
 const Stack = createNativeStackNavigator<RootRoutes>();
 const Tabs = createBottomTabNavigator();
 const icons: Record<string, IconName> = {
@@ -195,7 +196,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StoreProvider>
-        <Application />
+        <RecoveryBoundary>
+          <Application />
+        </RecoveryBoundary>
       </StoreProvider>
     </SafeAreaProvider>
   );

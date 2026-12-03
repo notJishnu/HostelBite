@@ -3,7 +3,12 @@
 -- No credential belongs in this source file or a saved SQL query.
 begin;
 create extension if not exists pg_net with schema extensions;
-create function private.dispatch_push() returns bigint language plpgsql security definer set search_path='' as $$
+do $$ begin
+  perform private.assert((select count(*)=1 and min(length(decrypted_secret))>=32
+    from vault.decrypted_secrets where name='hostelbite_push_worker_secret'),
+    'Save exactly one push worker secret of at least 32 characters in Vault first.');
+end $$;
+create or replace function private.dispatch_push() returns bigint language plpgsql security definer set search_path='' as $$
 declare secret text; request_id bigint; begin
   select decrypted_secret into secret from vault.decrypted_secrets where name='hostelbite_push_worker_secret';
   perform private.assert(secret is not null and length(secret)>=32,'Configure the push worker secret in Vault first.');

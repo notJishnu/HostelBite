@@ -1,26 +1,25 @@
-# Verification - updated 3 December 2026
+# Verification — 4 December 2026
 
-## Automated checks
+## Passed checks
 
-- Strict TypeScript check passed.
-- 29 tests passed: 10 local domain tests, 12 PostgreSQL/RLS/queue/realtime tests with PGlite, 3 pending-command recovery tests, and 4 notification-routing access tests.
-- Live-mode Android Hermes and web exports passed. These are bundles, not an installed APK.
-- Hosted verification: 17 private tables with RLS, zero unprotected private tables, two active schedules, a private photo bucket, realtime publication, and anonymous command execution denied.
-- Browser smoke check: the live sign-in screen renders, and privacy/community information opens before authentication. The default Site URL and both explicit redirect entries were verified in Supabase.
-- Google OAuth browser test (3 December): completed Google consent, returned to the app, exchanged the authorization code, loaded the administrator onboarding screen, and retained the signed-in state after reload. KP-12 was subsequently created through the authenticated administrator UI using the user-supplied name. Room entry is deferred at the user's request.
-- Live HTTP checks: both Edge Functions reject unauthenticated POSTs with 401; anonymous `hb_snapshot` also returns 401.
+- Strict TypeScript check and all 39 tests pass: 17 PostgreSQL/RLS/queue/monitoring/page tests, 10 domain tests, 3 pending-command tests, 5 notification tests, 2 cache tests, and 2 network-deadline tests.
+- Local paging scale check: 1,000 listings, 20 reads, page size 20, response below 15 KB; measured p95 approximately 5 ms with PGlite. This does not measure hosted multi-connection load.
+- Android export passes. Mobile-width browser checks cover discovery/filter recovery, seller inventory empty state, and invalid listing submission. The final browser run has no rendering errors.
+- Live HTTP checks: both Edge Functions and the snapshot/page/detail/monitoring/seller-summary/diagnostic RPCs reject anonymous requests with 401.
+- Migrations 001–013 are deployed. New diagnostic/alert tables use RLS and revoke direct student access. The health monitor is active every five minutes, and push dispatch every minute.
+- Google browser sign-in, verified admin activation, session reload and KP-12 creation were observed earlier. No invented real rooms or sample products were inserted.
+- The realme RMX3842 was updated to 0.3.0 / build 2 with app data preserved. Android notification permission, token registration, scheduled push receipt and tap-to-open were confirmed. The priority fix was tested through the actual minute worker.
+- The user deferred the 0.3.1 / build 3 APK build and installation until 5 December 2026; the queued build was cancelled. The phone remains on 0.3.0 / build 2. Resume instructions are in PHASE1.md.
 
-PGlite runs real SQL and PL/pgSQL with mocked Auth/Storage schemas and roles. It does not test hosted cron or multi-connection races. Competing requests are simulated sequentially. Hosted cron configuration was checked, but timed expiry with real authenticated orders has not yet been observed.
+PGlite runs real SQL/PLpgSQL with mocked Auth/Storage schemas. It does not verify hosted cron timing or real concurrent database connections. Stock-conflict tests are sequential; do not describe them as a live two-device test.
 
-The earlier `mobile/scripts/preview-check.mjs` requires a demo-mode web export in `dist`. It must not be run against a live-mode sign-in screen. Screenshots and build artifacts are ignored by Git.
+## Pilot acceptance still required
 
-## Not yet verified
+Real two-account purchase/chat/pickup/expiry, real photo upload, order/listing-specific notification navigation, process-kill retry recovery, weak-network behavior, TalkBack, large-font behavior, native sign-out/account switching, and disposable-user deletion need dedicated acceptance checks. These are separate from Phase 1 code implementation completion.
 
-Native Google callbacks/session refresh/logout, process-kill retry recovery, authenticated cross-device purchases/chat, real photo uploads, account deletion, scheduled push delivery, and notification taps need end-to-end tests. Notification listeners and safe routing are now implemented, including cold-start responses, duplicate-response suppression, and session-change checks; delivery and navigation still require physical-device verification. Google provider credentials are saved and verified through browser sign-in; push credentials remain pending.
+Before a broad rollout, run an authenticated hosted load test and paginate the remaining snapshot collections as needed. Native OS crash-stack collection and external email/SMS alert delivery are not part of the current monitoring implementation.
 
-The first live Android preview build completed successfully on Expo: [build 49d48637](https://expo.dev/accounts/jishnu_guha/projects/hostelbite/builds/49d48637-ec96-4b4e-8cd8-e8884bc06672). Signing credentials and the preview Supabase environment are configured. The APK is downloaded as `artifacts/HostelBite.apk` (79,176,683 bytes); its archive contains AndroidManifest.xml and classes.dex. Use the filename `HostelBite.apk` when distributing downloads. Physical-device testing remains pending.
-
-No Android SDK/emulator is configured and no physical-device validation has occurred. Test Back navigation, keyboard avoidance, safe areas, TalkBack, font scaling, image picker permissions, persistence/resume, and realistic listing/history sizes. Web exports do not replace native testing.
+The local `mobile/scripts/preview-check.mjs` expects an isolated demo web export; it must not be run against a live sign-in screen. Screenshots/build artifacts remain ignored by Git.
 
 ## Dependency report
 

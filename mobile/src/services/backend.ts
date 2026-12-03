@@ -7,10 +7,12 @@ import * as Crypto from 'expo-crypto';
 import { appMode, backendUrl, configured, publishableKey } from '../config';
 import { secureStorage } from './secureStorage';
 import type { Marketplace } from '../domain/marketplace';
+import { fetchWithDeadline } from './network';
 WebBrowser.maybeCompleteAuthSession();
 export const backend =
   appMode === 'live' && configured
     ? createClient(backendUrl, publishableKey, {
+        global: { fetch: fetchWithDeadline },
         auth: {
           storage: secureStorage,
           autoRefreshToken: true,

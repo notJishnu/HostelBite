@@ -13,3 +13,15 @@ for (const name of ['delete-account', 'push-dispatch']) {
 const response = await fetch(`${url}/rest/v1/rpc/hb_snapshot`, { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(15000) });
 assert.equal(response.status, 401, 'Anonymous access to student data must be denied');
 console.log('hb_snapshot: anonymous student-data access denied (401)');
+for (const [name, args] of [
+  ['hb_snapshot_v2', {}],
+  ['hb_page_v2', { collection: 'listings' }],
+  ['hb_detail_v1', { collection: 'orders', target_id: 'boundary-check' }],
+  ['hb_monitor_v1', {}],
+  ['hb_seller_summary_v1', {}],
+  ['hb_report_fault_v1', { event_id: crypto.randomUUID(), fault_code: 'render_failed', app_version: 'boundary-check', platform: 'web' }],
+]) {
+  const result = await fetch(`${url}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout(15000) });
+  assert.equal(result.status, 401, `${name} must reject anonymous access`);
+  console.log(`${name}: anonymous access denied (401)`);
+}

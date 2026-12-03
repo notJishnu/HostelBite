@@ -53,6 +53,10 @@ before(async () => {
     '202612030007_bounded_snapshot.sql',
     '202612030008_bounded_commands.sql',
     '202612030009_detail.sql',
+    '202612040010_push_priority.sql',
+    '202612040011_operational_monitoring.sql',
+    '202612040012_sorted_pages.sql',
+    '202612040013_push_recipient.sql',
   ])
     await db.exec(
       await readFile(new URL(`../../supabase/migrations/${file}`, import.meta.url), 'utf8'),
@@ -112,6 +116,122 @@ before(async () => {
     true,
   );
   await command(seller, { type: 'availability', open: true });
+});
+
+test('coarse error reports are rate limited and operational alerts are deduplicated and admin-only', async () => {
+  for (let i = 0; i < 15; i++)
+    await as(buyer, () =>
+      db.query('select public.hb_report_fault_v1($1,$2,$3,$4)', [
+        randomUUID(),
+        'render_failed',
+        'test',
+        'android',
+      ]),
+    );
+  assert.equal(
+    (await db.query('select count(*)::int as n from private.client_faults')).rows[0].n,
+    10,
+  );
+  await assert.rejects(
+    as(buyer, () =>
+      db.query('select public.hb_report_fault_v1($1,$2,$3,$4)', [
+        randomUUID(),
+        'raw stack trace',
+        'test',
+        'android',
+      ]),
+    ),
+  );
+  await assert.rejects(as(buyer, () => db.query('select private.scan_health()')));
+  await assert.rejects(as(buyer, () => db.query('select public.hb_monitor_v1()')));
+  await db.query('select private.scan_health()');
+  await db.query('select private.scan_health()');
+  const monitor = await as(
+    admin,
+    async () => (await db.query('select public.hb_monitor_v1() as r')).rows[0].r,
+  );
+  assert.equal(monitor.activeAlerts.find((a) => a.code === 'client_errors').count, 10);
+  assert.equal(
+    (
+      await db.query(
+        "select count(*)::int as n from private.notifications where category='operations'",
+      )
+    ).rows[0].n,
+    1,
+  );
+  await db.exec('delete from private.client_faults; select private.scan_health();');
+  assert.equal(
+    (await db.query("select active from private.health_alerts where code='client_errors'")).rows[0]
+      .active,
+    false,
+  );
+  await db.exec(
+    "delete from private.health_alerts; delete from private.notifications where category='operations';",
+  );
+});
+
+test('global sorted feed pages have stable ties and cannot cross hostel boundaries', async () => {
+  await db.exec(`insert into private.listings(id,seller_id,hostel_id,name,category,price,stock,photo)
+    select 'sort-'||n,'${seller}','a','Sorted snack '||n,'Snacks',(n%3+1)*100,2,'photo' from generate_series(1,27) n;`);
+  for (const sorting of ['name', 'price_asc', 'price_desc']) {
+    let cursor = null;
+    const items = [];
+    do {
+      const result = await as(
+        buyer,
+        async () =>
+          (
+            await db.query('select public.hb_page_v2($1,7,$2,$3,$4,null,null,false,$5,$6) as r', [
+              'listings',
+              cursor?.time ?? null,
+              cursor?.id ?? null,
+              'Sorted snack',
+              sorting,
+              cursor?.value ?? null,
+            ])
+          ).rows[0].r,
+      );
+      items.push(...result.items);
+      cursor = result.nextCursor;
+    } while (cursor);
+    assert.equal(items.length, 27);
+    assert.equal(new Set(items.map((i) => i.id)).size, 27);
+    if (sorting.startsWith('price'))
+      for (let i = 1; i < items.length; i++)
+        assert.ok(
+          sorting === 'price_asc'
+            ? items[i - 1].price <= items[i].price
+            : items[i - 1].price >= items[i].price,
+        );
+  }
+  await db.exec("delete from private.listings where id like 'sort-%'");
+});
+
+test('feed responses stay bounded with a 1000-item inventory', async (t) => {
+  await db.exec(`insert into private.listings(id,seller_id,hostel_id,name,category,price,stock,photo)
+    select 'scale-'||n,'${seller}','a','Scale snack '||n,'Snacks',(n%500+1)*100,2,'photo' from generate_series(1,1000) n;`);
+  const samples = [];
+  for (let n = 0; n < 20; n++) {
+    const started = performance.now();
+    const page = await as(
+      buyer,
+      async () =>
+        (
+          await db.query(
+            "select public.hb_page_v2('listings',20,null,null,'Scale snack',null,null,false,'price_asc') as r",
+          )
+        ).rows[0].r,
+    );
+    samples.push(performance.now() - started);
+    assert.equal(page.items.length, 20);
+    assert.ok(page.nextCursor);
+    assert.ok(JSON.stringify(page).length < 15000);
+  }
+  samples.sort((a, b) => a - b);
+  t.diagnostic(
+    `Local PGlite, 1000 listings, 20 reads: p95 ${samples[18].toFixed(1)} ms. This is not a hosted concurrency benchmark.`,
+  );
+  await db.exec("delete from private.listings where id like 'scale-%'");
 });
 
 test('keyset pages enforce audience, cursor completeness and bounded sizes; health is admin-only', async () => {
@@ -381,6 +501,7 @@ test('push leases do not double claim or send former account notifications after
   await command(seller, { type: 'device', token });
   await db.query("select private.notify($1,'Order ready','Check your order','order')", [seller]);
   const jobs = (await db.query('select public.hb_claim_push(50) as jobs')).rows[0].jobs;
+  assert.ok(jobs.every((job) => ['order', 'chat', 'listing'].includes(job.category)));
   assert.equal(jobs.length, 1);
   assert.equal((await db.query('select public.hb_claim_push(50) as jobs')).rows[0].jobs.length, 0);
   await command(other, { type: 'device', token });

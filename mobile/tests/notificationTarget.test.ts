@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { notificationTarget } from '../src/navigation/notificationTarget.ts';
+import { notificationTarget, notificationVisible } from '../src/navigation/notificationTarget.ts';
 import { seed } from '../src/domain/seed.ts';
 import { transact } from '../src/domain/marketplace.ts';
 
@@ -14,6 +14,24 @@ function fixture() {
   state.onboarded = true;
   return state;
 }
+
+test('foreground alerts show for the intended account before details are cached and never for another account', () => {
+  const state = fixture();
+  assert.equal(
+    notificationVisible({ recipientUserId: 'student', orderId: 'not-cached' }, state),
+    true,
+  );
+  assert.equal(
+    notificationVisible({ recipientUserId: 'student', healthCode: 'client_errors' }, state),
+    true,
+  );
+  assert.equal(notificationVisible({ recipientUserId: 'riya', orderId: 'order-1' }, state), false);
+  assert.deepEqual(notificationTarget({ recipientUserId: 'riya', orderId: 'order-1' }, state), {
+    screen: 'Inbox',
+  });
+  state.onboarded = false;
+  assert.equal(notificationVisible({ recipientUserId: 'student' }, state), false);
+});
 test('notification opens a participant order, including after a hostel move', () => {
   const state = fixture();
   state.people.find((p) => p.id === 'student')!.hostelId = 'demo-b';

@@ -8,6 +8,8 @@ import { Context, type Result } from './context';
 import { unregisterNotifications } from '../services/notifications';
 import { secureStorage } from '../services/secureStorage';
 import { commandIntent, pendingKey, readPending } from '../services/pendingCommand';
+import { clearDiagnostics, flushDiagnostics, reportDiagnostic } from '../services/diagnostics';
+import { mergeSnapshot } from './mergeSnapshot';
 
 const empty = (): Marketplace => ({
   version: 1,
@@ -43,10 +45,12 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
       listings: raw.listings.map((l) => ({ ...l, photoPath: l.photo, photo: '' })),
     }));
     if (epoch !== generation.current || seq !== sequence.current) return;
-    latest.current = hydrated;
-    setState(hydrated);
+    const next = mergeSnapshot(latest.current, hydrated);
+    latest.current = next;
+    setState(next);
     setOffset(raw.serverNow ? raw.serverNow - receivedAt : 0);
     setError('');
+    void flushDiagnostics();
   }, []);
   const refresh = useCallback(async () => {
     if (!backend || !currentUser.current || locked.current) return;
@@ -58,6 +62,7 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
     );
     if (epoch !== generation.current) return;
     if (error) {
+      reportDiagnostic('refresh_failed');
       setError('Could not refresh. Check your connection and tap Retry.');
       return;
     }
@@ -68,11 +73,12 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
       if (!backend || !currentUser.current) throw new Error('Sign in to continue.');
       const epoch = generation.current;
       const revision = sequence.current;
-      const { data, error } = await backend.rpc('hb_page_v1', {
+      const { data, error } = await backend.rpc('hb_page_v2', {
         collection,
         page_size: 20,
         cursor_time: cursor?.time ?? null,
         cursor_id: cursor?.id ?? null,
+        cursor_value: cursor?.value ?? null,
         ...filters,
       });
       if (error) throw new Error('Could not load this page. Check your connection and retry.');
@@ -103,7 +109,16 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
     const revision = sequence.current;
     const { data, error } = await backend.rpc('hb_detail_v1', { collection, target_id: id });
     if (error) throw new Error('Could not load details. Check your connection and retry.');
-    if (!data || epoch !== generation.current || revision !== sequence.current) return;
+    if (epoch !== generation.current || revision !== sequence.current) return;
+    if (!data) {
+      const next = {
+        ...latest.current,
+        [collection]: latest.current[collection].filter((row) => row.id !== id),
+      } as Marketplace;
+      latest.current = next;
+      setState(next);
+      return;
+    }
     const hydrated =
       collection === 'listings'
         ? await hydratePhotos({ ...latest.current, listings: [data] })
@@ -129,6 +144,7 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
       const epoch = ++generation.current;
       ++sequence.current;
       currentUser.current = next?.user.id ?? '';
+      clearDiagnostics();
       setSession(next);
       setState(empty());
       clearPhotoCache();
@@ -262,10 +278,12 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
       });
       if (epoch !== generation.current)
         return { ok: false, error: 'Your sign-in changed. Refresh before continuing.' };
-      if (error)
+      if (error) {
+        reportDiagnostic('command_uncertain');
         throw new Error(
           'Could not confirm the action. Check your connection, then retry the same action safely.',
         );
+      }
       if (!data?.ok) {
         await secureStorage.removeItem(storageKey);
         return { ok: false, error: data?.error ?? 'The request was rejected. Please refresh.' };

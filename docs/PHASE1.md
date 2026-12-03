@@ -1,20 +1,45 @@
-# Phase 1 progress
+# Phase 1 — implementation status
 
-Implemented in the source:
+Updated 4 December 2026.
 
-- Explore: trimmed search, category filters, ₹50 budget and UPI filters, deterministic name/price sorting, clear-filter recovery, and batches of 20 cards.
-- Orders: active/all views, active orders first, earliest deadline first, newest history first, and batches of 20.
-- Seller: active order queue with deadlines and order links, low-stock count, and recorded completed sales summary. This is a summary of loaded records, not accounting or confirmed digital payments.
-- Listings: name/photo validation and price/stock bounds aligned with the existing domain rules. Photos resize to at most 1,200 pixels and become compressed JPEGs before upload.
+Phase 1 code and backend implementations are complete. At the user's request, APK building and installation are deferred until 5 December 2026. Pilot acceptance tests are tracked separately below.
 
-Already present: server-enforced stock reservation, fixed request/pickup deadlines, order countdown, idempotent command recovery, shared button submission locks, retry messages, and order/chat/new-listing notification preferences.
+## Implemented
 
-Remaining Phase 1 work:
+- Discovery: food/seller search, categories, budget and UPI filters, global server-side name/price sorting, keyset pagination, loading/error/empty states, and filter recovery.
+- Orders: active/history views, earliest active deadline first, fixed countdowns, role-filtered history pages, individual detail retrieval, and server-enforced atomic reservations and expiry.
+- Seller tools: active-order queue, shop availability, stock controls, low-stock counts, validated listings, all-time completed-sales totals from the server, and JPEG photo resizing/compression.
+- Network recovery: 30-second response deadlines, safe durable command retries, account/hostel cache isolation, and background page revalidation without resetting loaded depth.
+- Notifications: separate order/chat/listing preferences, FCM credentials, minute dispatch schedule, retries/receipts, high priority for order/chat/operations, recipient-aware foreground visibility, and authorized order/listing tap routing.
+- Monitoring: five-minute health scans for overdue orders, stalled/exhausted push jobs, and repeated client errors; deduplicated admin inbox/push alerts; on-demand health dashboard; seven-day retention for coarse app-error reports.
+- Screen recovery: a render-error boundary with retry and coarse diagnostics. Diagnostic reports contain error codes, app version, platform and a daily reporter pseudonym; they do not include raw exceptions, stack traces, chat content, photos or device tokens.
 
-- Server-side pagination: card batching reduces rendering only; the snapshot still fetches the full authorized dataset. Introduce versioned RPCs and regression coverage before changing the deployed backend.
-- Hosted performance/error monitoring and peak-load validation.
-- Firebase/Expo push credentials, worker schedule, and real delivery checks.
-- Physical-device validation of the new filters, seller queue, image picker/compression, large fonts, and weak-network retry behavior.
-- A new APK is required for these changes, including the new native image-manipulation module. The existing artifacts/HostelBite.apk is the earlier working build.
+Migrations 001–013 are deployed. Push and monitoring schedules are configured separately by `supabase/configure-push.sql` and `supabase/configure-monitoring.sql`. Old RPCs remain available for the earlier APK.
 
-Preserve the established cream/orange/cocoa design while improving task clarity. No new order stages or deadline rules were introduced.
+## Verification
+
+- TypeScript passes; all 39 automated tests pass.
+- Tests cover SQL authorization, stock conflicts, idempotency, exact deadline boundaries, participant privacy, global sort cursors, bounded pages, notification recipients, rate-limited diagnostics, alert deduplication/recovery, cache isolation, and network cancellation/deadlines.
+- A local PGlite check with 1,000 listings kept pages at 20 items and under 15 KB, with p95 around 5 ms across 20 reads. This is not a hosted concurrent-load benchmark.
+- Android export passes. Mobile-width browser checks cover discovery, empty search recovery, seller dashboard and invalid listing submission; final browser logs contain no rendering errors.
+- Live HTTP checks confirm both Edge Functions and all tested new RPCs reject unauthenticated/anonymous calls.
+- On the realme RMX3842, version 0.3.0 was installed with app data preserved, notification permission and token registration succeeded, and the user confirmed scheduled push receipt and tap-to-open.
+
+## Final APK
+
+Version 0.3.1 / versionCode 3 includes the final Phase 1 app changes.
+Queued Expo build [12a562cc](https://expo.dev/accounts/jishnu_guha/projects/hostelbite/builds/12a562cc-af84-4798-a04e-6bc5cc3b9c72) was cancelled when the user deferred APK work until 5 December 2026. The superseded queued build 04745985 was also cancelled before building.
+Resume by submitting a preview build from the current code, downloading the artifact to `artifacts/HostelBite-0.3.1.apk`, updating `artifacts/HostelBite.apk`, and installing with data preserved. Verify version 0.3.1 / build 3 and perform a phone smoke check. The phone and existing APK remain on 0.3.0 / build 2.
+
+## Pilot acceptance checks
+
+These are validation tasks, not missing Phase 1 implementations:
+
+- Complete a real two-account purchase and chat exchange, including pickup and expiry, without using admin impersonation.
+- Verify order/listing-specific push navigation on the phone, foreground alerts, and sign-out/account switching.
+- Test real image-picker uploads, process-kill recovery, weak Wi-Fi, TalkBack and large fonts.
+- Run an authenticated hosted concurrency test before broad campus rollout.
+
+The pilot retains full snapshot collections for profiles, reviews, messages, reports and seller inventory. Further pagination of those collections is a scaling follow-up. Native OS crash collection, external email/SMS alerts and offline purchasing are not implemented; the Phase 1 monitoring solution reports coarse app errors and operational health through Supabase and the admin app.
+
+No paid plan has been enabled. KP-12 and the user's deferred room choice are preserved.

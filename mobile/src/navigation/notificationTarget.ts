@@ -9,6 +9,8 @@ export type NotificationTarget =
 export function notificationTarget(data: unknown, state: Marketplace): NotificationTarget {
   const inbox = { screen: 'Inbox' } as const;
   if (!data || typeof data !== 'object' || Array.isArray(data) || !state.onboarded) return inbox;
+  const recipient = (data as Record<string, unknown>).recipientUserId;
+  if (recipient !== undefined && recipient !== state.currentUserId) return inbox;
   const { orderId, listingId } = data as Record<string, unknown>;
   const me = state.people.find((p) => p.id === state.currentUserId);
   if (!me) return inbox;
@@ -24,4 +26,18 @@ export function notificationTarget(data: unknown, state: Marketplace): Notificat
       return { screen: 'Product', params: { listingId } };
   }
   return inbox;
+}
+
+export function notificationVisible(data: unknown, state: Marketplace): boolean {
+  if (
+    !state.onboarded ||
+    !state.people.some((person) => person.id === state.currentUserId) ||
+    !data ||
+    typeof data !== 'object' ||
+    Array.isArray(data)
+  )
+    return false;
+  const recipient = (data as Record<string, unknown>).recipientUserId;
+  if (recipient !== undefined) return recipient === state.currentUserId;
+  return notificationTarget(data, state).screen !== 'Inbox';
 }

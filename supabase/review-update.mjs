@@ -1,10 +1,13 @@
 // Serve only the reviewed, secret-free incremental migration, never workspace files.
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-const sql = (await Promise.all(['202612030007_bounded_snapshot.sql','202612030008_bounded_commands.sql','202612030009_detail.sql'].map(file => readFile(new URL(`./migrations/${file}`, import.meta.url), 'utf8')))).join('\n');
+const sql = process.argv.includes('--phase1') ? (await Promise.all(['migrations/202612040011_operational_monitoring.sql','migrations/202612040012_sorted_pages.sql','migrations/202612040013_push_recipient.sql','configure-monitoring.sql'].map(file => readFile(new URL(`./${file}`, import.meta.url), 'utf8')))).join('\n') : process.argv.includes('--priority') ? await readFile(new URL('./migrations/202612040010_push_priority.sql', import.meta.url), 'utf8') : process.argv.includes('--push')
+  ? await readFile(new URL('./configure-push.sql', import.meta.url), 'utf8')
+  : (await Promise.all(['202612030007_bounded_snapshot.sql','202612030008_bounded_commands.sql','202612030009_detail.sql'].map(file => readFile(new URL(`./migrations/${file}`, import.meta.url), 'utf8')))).join('\n');
 const escaped = sql.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const functionSource = await readFile(new URL('./functions/push-dispatch/index.ts', import.meta.url), 'utf8');
 createServer((req,res) => {
-  if(req.url !== '/') { res.writeHead(404).end(); return; }
+  if(req.url !== '/' && req.url !== '/push-function') { res.writeHead(404).end(); return; }
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'"});
-  res.end(`<title>HostelBite incremental migration</title><h1>Pagination and monitoring</h1><pre id="migration">${escaped}</pre>`);
+  res.end(`<title>HostelBite incremental migration</title><h1>HostelBite deployment review</h1><pre id="migration">${req.url === '/push-function' ? functionSource.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') : escaped}</pre>`);
 }).listen(8890,'127.0.0.1',()=>console.log('Incremental migration review: http://127.0.0.1:8890'));

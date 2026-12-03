@@ -119,7 +119,7 @@ export function Button({
           style,
         ]}
       >
-        {icon && <Icon name={icon} color={color} size={19} />}
+        {icon ? <Icon name={icon} color={color} size={19} /> : null}
         <Copy bold style={{ color, textAlign: 'center' }}>
           {working ? 'Please wait…' : title}
         </Copy>
@@ -195,7 +195,7 @@ export function Field({
           props.style,
         ]}
       />
-      {error && (
+      {Boolean(error) && (
         <Copy size={13} style={{ color: c.danger }}>
           {error}
         </Copy>
@@ -255,7 +255,7 @@ export function Heading({ title, subtitle }: { title: string; subtitle?: string 
       <Copy size={28} bold>
         {title}
       </Copy>
-      {subtitle && <Copy muted>{subtitle}</Copy>}
+      {subtitle ? <Copy muted>{subtitle}</Copy> : null}
     </View>
   );
 }
