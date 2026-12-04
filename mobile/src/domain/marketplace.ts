@@ -84,6 +84,7 @@ export interface Report {
   resolved: boolean;
 }
 export interface Marketplace {
+  reviewedOrderIds?: string[];
   favorites?: { userId: string; listingId: string }[];
   pageCursors?: { listings: PageCursor | null; orders: PageCursor | null };
   serverNow?: number;

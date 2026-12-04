@@ -29,7 +29,7 @@ Migrations 001–013 are deployed. Push and monitoring schedules are configured 
 
 The cancelled 0.3.1 / versionCode 3 candidate is superseded by the combined Phase 1 and Phase 2 release, 0.4.0 / versionCode 3. See PHASE2.md for current release status.
 Queued Expo build [12a562cc](https://expo.dev/accounts/jishnu_guha/projects/hostelbite/builds/12a562cc-af84-4798-a04e-6bc5cc3b9c72) was cancelled when the user deferred APK work. The superseded queued build 04745985 was also cancelled before building. The user subsequently requested building only after Phase 2 is complete.
-After Phase 2 acceptance, select the combined release version, submit a preview build, preserve the versioned artifact, update `artifacts/HostelBite.apk`, and install with data preserved. Verify the installed version and perform a phone smoke check. The phone and existing APK remain on 0.3.0 / build 2.
+The combined 0.4.0 / build 3 release is built and installed with app data preserved. `artifacts/HostelBite.apk` is the current download; the versioned 0.3.0 APK remains a backup. Package verification, retained sign-in, new screens, push tap navigation, native background/read handling and network recovery are recorded in PHASE2.md.
 
 ## Pilot acceptance checks
 

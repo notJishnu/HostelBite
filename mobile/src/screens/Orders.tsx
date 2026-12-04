@@ -357,47 +357,55 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
           />
         </View>
       )}
-      {order.status === 'completed' && me.id === order.buyerId && !submittedReview && (
-        <View style={{ gap: 12 }}>
-          <Copy size={22} bold>
-            How was your pickup?
-          </Copy>
-          <View style={common.wrap}>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <Pressable
-                key={n}
-                accessibilityRole="button"
-                accessibilityLabel={`${n} stars`}
-                accessibilityState={{ selected: stars === n }}
-                onPress={() => setStars(n)}
-                style={{
-                  minWidth: 48,
-                  minHeight: 48,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: 12,
-                  backgroundColor: n <= stars ? c.soft : c.surface,
-                }}
-              >
-                <Icon name="star" color={n <= stars ? c.primary : c.muted} />
-              </Pressable>
-            ))}
+      {order.status === 'completed' &&
+        me.id === order.buyerId &&
+        !submittedReview &&
+        !state.reviewedOrderIds?.includes(order.id) && (
+          <View style={{ gap: 12 }}>
+            <Copy size={22} bold>
+              How was your pickup?
+            </Copy>
+            <View style={common.wrap}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Pressable
+                  key={n}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${n} stars`}
+                  accessibilityState={{ selected: stars === n }}
+                  onPress={() => setStars(n)}
+                  style={{
+                    minWidth: 48,
+                    minHeight: 48,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    backgroundColor: n <= stars ? c.soft : c.surface,
+                  }}
+                >
+                  <Icon name="star" color={n <= stars ? c.primary : c.muted} />
+                </Pressable>
+              ))}
+            </View>
+            <Field
+              label="Written review (optional)"
+              value={review}
+              onChangeText={setReview}
+              maxLength={500}
+              multiline
+            />
+            <Button
+              title="Submit review"
+              disabled={stars === 0}
+              onPress={() => perform({ type: 'review', orderId: order.id, stars, text: review })}
+            />
           </View>
-          <Field
-            label="Written review (optional)"
-            value={review}
-            onChangeText={setReview}
-            maxLength={500}
-            multiline
-          />
-          <Button
-            title="Submit review"
-            disabled={stars === 0}
-            onPress={() => perform({ type: 'review', orderId: order.id, stars, text: review })}
-          />
-        </View>
-      )}
+        )}
       {submittedReview && <ReviewCard review={submittedReview} />}
+      {!submittedReview &&
+        me.id === order.buyerId &&
+        state.reviewedOrderIds?.includes(order.id) && (
+          <Notice text="A review has already been submitted for this order. It is not currently visible." />
+        )}
       {participant && (
         <View style={{ gap: 12 }}>
           <Copy size={22} bold>

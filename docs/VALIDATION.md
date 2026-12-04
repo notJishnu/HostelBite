@@ -1,8 +1,8 @@
-# Verification — 4 December 2026
+# Verification — updated 5 December 2026
 
-Phase 2 has 47 passing tests and strict TypeScript checks. Migrations 014–015 are deployed; all tested endpoints reject anonymous access. Core live two-account browser acceptance passed, including image upload, order/chat/review/repeat flows, report decisions and private-note isolation. Test records are hidden and excluded from real seller metrics. See PHASE2.md for evidence and remaining native checks. The evidence below also records the earlier Phase 1 checks. The combined Android release is 0.4.0 / build 3; installation is pending.
+Phase 2 has 47 passing tests, strict TypeScript checks and a successful final Android bundle export. Migrations 014–016 are deployed; all tested endpoints reject anonymous access. Core live two-account browser acceptance passed, including image upload, order/chat/review/repeat flows, report decisions, private-note isolation and hidden-review submission state. The combined 0.4.0 / build 3 APK is installed on the realme RMX3842. Android verified the package version and retained notification permission; the user confirmed retained sign-in, new screens, notification tap navigation and network recovery. The native chat read marker stayed false in the background and became true after opening the conversation. Test records are hidden and excluded from real seller metrics. See PHASE2.md for evidence, the test-only cleanup audit attribution limitation, and broader pilot QA follow-ups. The evidence below also records the earlier Phase 1 checks.
 
-## Passed checks
+## Earlier Phase 1 checks
 
 - Strict TypeScript check and all 39 tests pass: 17 PostgreSQL/RLS/queue/monitoring/page tests, 10 domain tests, 3 pending-command tests, 5 notification tests, 2 cache tests, and 2 network-deadline tests.
 - Local paging scale check: 1,000 listings, 20 reads, page size 20, response below 15 KB; measured p95 approximately 5 ms with PGlite. This does not measure hosted multi-connection load.

@@ -69,6 +69,7 @@ before(async () => {
     '202612040013_push_recipient.sql',
     '202612040014_trust_retention.sql',
     '202612040015_validation_metrics.sql',
+    '202612040016_review_submission_state.sql',
   ])
     await db.exec(
       await readFile(new URL(`../../supabase/migrations/${file}`, import.meta.url), 'utf8'),
@@ -267,6 +268,20 @@ test('reviews enforce buyer edits, seller replies and private moderation notes',
       'PRIVATE TEAM NOTE',
     );
     await command(admin, { type: 'moderateReview', orderId: 'trust-order' });
+    const hiddenState = await as(
+      buyer,
+      async () => (await db.query('select public.hb_snapshot_v2() as s')).rows[0].s,
+    );
+    assert.equal(
+      hiddenState.reviews.some((r) => r.orderId === 'trust-order'),
+      false,
+    );
+    assert.ok(hiddenState.reviewedOrderIds.includes('trust-order'));
+    const otherState = await as(
+      other,
+      async () => (await db.query('select public.hb_snapshot_v2() as s')).rows[0].s,
+    );
+    assert.equal(otherState.reviewedOrderIds.includes('trust-order'), false);
     assert.equal(
       (
         await command(buyer, {
