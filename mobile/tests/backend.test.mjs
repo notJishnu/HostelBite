@@ -15,7 +15,7 @@ async function as(user, fn) {
   try {
     return await fn();
   } finally {
-    await db.exec('reset role');
+    await db.exec('reset role').catch(() => {}); // Preserve the original error in an aborted test transaction.
   }
 }
 async function command(user, c, key = randomUUID()) {
@@ -29,6 +29,16 @@ async function command(user, c, key = randomUUID()) {
         ])
       ).rows[0].result,
   );
+}
+async function deniedInTransaction(user, sql, params = []) {
+  await as(user, async () => {
+    await db.exec('savepoint denied_check');
+    try {
+      await assert.rejects(db.query(sql, params));
+    } finally {
+      await db.exec('rollback to savepoint denied_check');
+    }
+  });
 }
 const order = (id, quantity = 2) => ({
   type: 'request',
@@ -57,6 +67,8 @@ before(async () => {
     '202612040011_operational_monitoring.sql',
     '202612040012_sorted_pages.sql',
     '202612040013_push_recipient.sql',
+    '202612040014_trust_retention.sql',
+    '202612040015_validation_metrics.sql',
   ])
     await db.exec(
       await readFile(new URL(`../../supabase/migrations/${file}`, import.meta.url), 'utf8'),
@@ -116,6 +128,247 @@ before(async () => {
     true,
   );
   await command(seller, { type: 'availability', open: true });
+});
+
+test('saved food is private, same-hostel, paged and idempotent', async () => {
+  await db.exec('begin');
+  try {
+    const c = { type: 'favorite', listingId: 'test-chips', saved: true };
+    const key = randomUUID();
+    assert.equal((await command(buyer, c, key)).ok, true);
+    assert.equal((await command(buyer, c, key)).ok, true);
+    assert.equal((await command(seller, c)).ok, false);
+    const snapshot = await as(
+      buyer,
+      async () => (await db.query('select public.hb_snapshot_v2() as s')).rows[0].s,
+    );
+    assert.deepEqual(snapshot.favorites, [{ userId: buyer, listingId: 'test-chips' }]);
+    const foreign = await as(
+      other,
+      async () => (await db.query('select public.hb_snapshot_v2() as s')).rows[0].s,
+    );
+    assert.deepEqual(foreign.favorites, []);
+    const page = await as(
+      buyer,
+      async () =>
+        (await db.query('select public.hb_retention_food_v1(null,true,null) as p')).rows[0].p,
+    );
+    assert.equal(page.items[0].id, 'test-chips');
+    await deniedInTransaction(buyer, 'select * from private.favorites');
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
+test('reviews enforce buyer edits, seller replies and private moderation notes', async () => {
+  await db.exec('begin');
+  try {
+    assert.equal((await command(buyer, order('trust-order', 1))).ok, true);
+    assert.equal((await command(seller, { type: 'accept', orderId: 'trust-order' })).ok, true);
+    assert.equal((await command(seller, { type: 'complete', orderId: 'trust-order' })).ok, true);
+    assert.equal(
+      (
+        await command(buyer, {
+          type: 'review',
+          orderId: 'trust-order',
+          stars: 4,
+          text: 'Good pickup',
+        })
+      ).ok,
+      true,
+    );
+    assert.equal(
+      (
+        await command(seller, {
+          type: 'editReview',
+          orderId: 'trust-order',
+          stars: 5,
+          text: 'Fake edit',
+        })
+      ).ok,
+      false,
+    );
+    assert.equal(
+      (
+        await command(buyer, {
+          type: 'editReview',
+          orderId: 'trust-order',
+          stars: 5,
+          text: 'Updated',
+        })
+      ).ok,
+      true,
+    );
+    assert.equal(
+      (await command(other, { type: 'reviewReply', orderId: 'trust-order', text: 'Spoof' })).ok,
+      false,
+    );
+    assert.equal(
+      (await command(seller, { type: 'reviewReply', orderId: 'trust-order', text: 'Thank you' }))
+        .ok,
+      true,
+    );
+    const report = {
+      type: 'report',
+      id: 'review-report',
+      reviewOrderId: 'trust-order',
+      reason: 'Please review this content',
+      category: 'Abusive content',
+    };
+    assert.equal((await command(buyer, report)).ok, true);
+    assert.equal((await command(buyer, { ...report, id: 'duplicate-report' })).ok, false);
+    assert.equal(
+      (
+        await command(seller, {
+          type: 'triageReport',
+          reportId: 'review-report',
+          status: 'resolved',
+          resolution: 'No issue',
+          note: '',
+        })
+      ).ok,
+      false,
+    );
+    assert.equal(
+      (
+        await command(admin, {
+          type: 'triageReport',
+          reportId: 'review-report',
+          status: 'resolved',
+          resolution: 'Reviewed this feedback.',
+          note: 'PRIVATE TEAM NOTE',
+        })
+      ).ok,
+      true,
+    );
+    const snapshot = await as(
+      buyer,
+      async () => (await db.query('select public.hb_snapshot_v2() as s')).rows[0].s,
+    );
+    const r = snapshot.reports.find((r) => r.id === 'review-report');
+    assert.equal(r.status, 'resolved');
+    assert.equal(r.resolution, 'Reviewed this feedback.');
+    assert.equal('events' in r, false);
+    assert.equal(JSON.stringify(snapshot).includes('PRIVATE TEAM NOTE'), false);
+    await deniedInTransaction(buyer, 'select public.hb_report_detail_v1($1)', ['review-report']);
+    const detail = await as(
+      admin,
+      async () =>
+        (await db.query('select public.hb_report_detail_v1($1) as d', ['review-report'])).rows[0].d,
+    );
+    assert.equal(detail.text, 'Updated');
+    assert.equal(detail.reply, 'Thank you');
+    const adminState = await as(
+      admin,
+      async () => (await db.query('select public.hb_snapshot_v2() as s')).rows[0].s,
+    );
+    assert.equal(
+      adminState.reports.find((r) => r.id === 'review-report').events[0].note,
+      'PRIVATE TEAM NOTE',
+    );
+    await command(admin, { type: 'moderateReview', orderId: 'trust-order' });
+    assert.equal(
+      (
+        await command(buyer, {
+          type: 'editReview',
+          orderId: 'trust-order',
+          stars: 5,
+          text: 'Restore hidden',
+        })
+      ).ok,
+      false,
+    );
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
+test('chat read cursors never mark a later unseen message read and reject outsiders', async () => {
+  await db.exec('begin');
+  try {
+    await command(buyer, order('read-order', 1));
+    await command(buyer, { type: 'message', id: 'read-one', orderId: 'read-order', text: 'First' });
+    assert.equal(
+      (await command(other, { type: 'readChat', orderId: 'read-order', messageId: 'read-one' })).ok,
+      false,
+    );
+    assert.equal(
+      (await command(seller, { type: 'readChat', orderId: 'read-order', messageId: 'read-one' }))
+        .ok,
+      true,
+    );
+    await command(buyer, {
+      type: 'message',
+      id: 'read-two',
+      orderId: 'read-order',
+      text: 'Later, same timestamp',
+    });
+    const s = await as(
+      buyer,
+      async () => (await db.query('select public.hb_snapshot_v2() as s')).rows[0].s,
+    );
+    assert.equal(s.messages.find((m) => m.id === 'read-one').read, true);
+    assert.equal(s.messages.find((m) => m.id === 'read-two').read, false);
+    const beforeRead = (
+      await db.query("select revision from public.hb_changes where hostel_id='a'")
+    ).rows[0].revision;
+    await command(seller, { type: 'readChat', orderId: 'read-order', messageId: 'read-two' });
+    const afterRead = (await db.query("select revision from public.hb_changes where hostel_id='a'"))
+      .rows[0].revision;
+    assert.ok(afterRead > beforeRead);
+    await command(seller, { type: 'readChat', orderId: 'read-order', messageId: 'read-one' });
+    assert.equal(
+      (await db.query("select revision from public.hb_changes where hostel_id='a'")).rows[0]
+        .revision,
+      afterRead,
+    );
+    assert.equal(
+      (await command(seller, { type: 'readChat', orderId: 'read-order', messageId: 'missing' })).ok,
+      false,
+    );
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
+test('seller trust uses full recorded evidence and respects hostel boundaries', async () => {
+  await db.exec('begin');
+  try {
+    await db.query(
+      "insert into private.orders(id,buyer_id,seller_id,hostel_id,room,payment,status,deadline) select 'badge-'||n,$1,$2,'a','101','UPI','completed',now() from generate_series(1,10) n",
+      [buyer, seller],
+    );
+    await db.query(
+      "insert into private.reviews(order_id,buyer_id,seller_id,stars,body) select 'badge-'||n,$1,$2,case when n<=5 then 5 else 4 end,'' from generate_series(1,10) n",
+      [buyer, seller],
+    );
+    const trust = await as(
+      buyer,
+      async () => (await db.query('select public.hb_seller_trust_v1($1) as t', [seller])).rows[0].t,
+    );
+    assert.equal(trust.completed, 10);
+    assert.equal(trust.established, true);
+    assert.equal(trust.wellReviewed, true);
+    await db.exec("update private.orders set validation_only=true where id like 'badge-%'");
+    const excluded = await as(
+      buyer,
+      async () => (await db.query('select public.hb_seller_trust_v1($1) as t', [seller])).rows[0].t,
+    );
+    assert.equal(excluded.completed, 0);
+    assert.equal(excluded.reviewCount, 0);
+    assert.equal(excluded.established, false);
+    const totals = await as(
+      seller,
+      async () => (await db.query('select public.hb_seller_summary_v1() as s')).rows[0].s,
+    );
+    assert.equal(totals.completedPickups, 0);
+    assert.equal(totals.completedSales, 0);
+    await db.query("update private.profiles set hostel_id='b' where id=$1", [other]);
+    await deniedInTransaction(other, 'select public.hb_seller_trust_v1($1)', [seller]);
+    await deniedInTransaction(other, 'select public.hb_retention_food_v1($1,false,null)', [seller]);
+  } finally {
+    await db.exec('rollback');
+  }
 });
 
 test('coarse error reports are rate limited and operational alerts are deduplicated and admin-only', async () => {

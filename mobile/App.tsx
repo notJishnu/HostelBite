@@ -28,6 +28,7 @@ import { AccountScreen } from './src/screens/Account';
 import { InboxScreen } from './src/screens/Inbox';
 import { NotificationBridge } from './src/navigation/NotificationBridge';
 import { RecoveryBoundary } from './src/ui/RecoveryBoundary';
+import { ReportsScreen, SavedScreen, SellerScreen } from './src/screens/Trust';
 const Stack = createNativeStackNavigator<RootRoutes>();
 const Tabs = createBottomTabNavigator();
 const icons: Record<string, IconName> = {
@@ -154,6 +155,17 @@ function Application() {
               }}
             >
               <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
+              <Stack.Screen
+                name="Seller"
+                component={SellerScreen}
+                options={{ title: 'Seller profile' }}
+              />
+              <Stack.Screen name="Saved" component={SavedScreen} options={{ title: 'Saved' }} />
+              <Stack.Screen
+                name="Reports"
+                component={ReportsScreen}
+                options={{ title: 'Reports' }}
+              />
               <Stack.Screen
                 name="Account"
                 component={AccountScreen}

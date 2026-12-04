@@ -21,6 +21,7 @@ import {
 } from '../ui/components';
 import { usePalette } from '../ui/theme';
 import { useServerPage } from '../state/useServerPage';
+import { ReportForm, ReviewCard } from '../ui/Trust';
 type Nav = NativeStackNavigationProp<RootRoutes>;
 
 export function ExploreScreen() {
@@ -109,6 +110,12 @@ export function ExploreScreen() {
         </Copy>
         <Copy muted>Find your next snack from students nearby.</Copy>
       </View>
+      <Button
+        title="Saved food & sellers"
+        kind="outline"
+        icon="heart"
+        onPress={() => nav.navigate('Saved')}
+      />
       <Field
         label="Find something tasty"
         placeholder="Search food or a seller"
@@ -266,7 +273,6 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [reporting, setReporting] = useState(false);
-  const [reason, setReason] = useState('');
   const item = state.listings.find(
     (l) => l.id === route.params.listingId && l.hostelId === me.hostelId,
   );
@@ -311,6 +317,29 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
     <Page>
       <FoodPhoto item={item} height={230} />
       <Heading title={item.name} subtitle={item.description} />
+      {seller.id !== me.id && (
+        <Button
+          title={
+            state.favorites?.some((f) => f.userId === me.id && f.listingId === item.id)
+              ? 'Remove from saved food'
+              : 'Save food'
+          }
+          kind="outline"
+          icon="heart"
+          onPress={async () => {
+            const result = await run({
+              type: 'favorite',
+              listingId: item.id,
+              saved: !state.favorites?.some((f) => f.userId === me.id && f.listingId === item.id),
+            });
+            if (!result.ok) setError(result.error);
+            else {
+              setError('');
+              setFeedback('Saved food updated.');
+            }
+          }}
+        />
+      )}
       <View style={common.between}>
         <Copy size={30} bold>
           {money(item.price)}
@@ -333,6 +362,11 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
           <Icon name="shopping-bag" color={c.primary} />
         </View>
         <Copy>Pay at pickup · {seller.payment}</Copy>
+        <Button
+          title="View seller profile"
+          kind="outline"
+          onPress={() => nav.navigate('Seller', { sellerId: seller.id })}
+        />
         <Copy size={14} muted>
           {reviews.length
             ? `${(reviews.reduce((n, r) => n + r.stars, 0) / reviews.length).toFixed(1)} / 5 from ${reviews.length} verified purchases`
@@ -391,41 +425,25 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
         kind="outline"
         onPress={() => nav.navigate('Cart')}
       />
-      {reviews.map((r) => (
-        <View key={r.orderId} style={{ gap: 4 }}>
-          <Copy bold>
-            {person(state, r.buyerId).name} · {r.stars}/5
-          </Copy>
-          {r.text ? <Copy>{r.text}</Copy> : null}
-        </View>
+      {reviews.slice(0, 3).map((r) => (
+        <ReviewCard key={r.orderId} review={r} />
       ))}
+      {reviews.length > 3 && (
+        <Button
+          title="Read all seller reviews"
+          kind="outline"
+          onPress={() => nav.navigate('Seller', { sellerId: seller.id })}
+        />
+      )}
       <Button title="Report this listing" kind="danger" onPress={() => setReporting(!reporting)} />
       {reporting && (
-        <View style={{ gap: 12 }}>
-          <Field
-            label="What is wrong with this listing?"
-            value={reason}
-            onChangeText={setReason}
-            multiline
-            maxLength={500}
-          />
-          <Button
-            title="Send report"
-            kind="outline"
-            onPress={async () => {
-              const result = await run({ type: 'report', id: uid(), listingId: item.id, reason });
-              if (!result.ok) setError(result.error);
-              else {
-                setReporting(false);
-                setFeedback(
-                  mode === 'demo'
-                    ? 'Report saved. The demo admin can review it.'
-                    : 'Report sent to your team admins.',
-                );
-              }
-            }}
-          />
-        </View>
+        <ReportForm
+          listingId={item.id}
+          onDone={() => {
+            setReporting(false);
+            setFeedback('Report submitted. Track its status in My reports.');
+          }}
+        />
       )}
     </Page>
   );
@@ -464,6 +482,9 @@ export function CartScreen() {
   return (
     <Page>
       <Heading title="Your snack run" subtitle={`${seller.name} · Room ${seller.room}`} />
+      {cart.notices.map((text) => (
+        <Notice key={text} text={text} />
+      ))}
       {products.map(({ listing, quantity }) => (
         <View key={listing.id} style={{ gap: 10 }}>
           <View style={common.between}>

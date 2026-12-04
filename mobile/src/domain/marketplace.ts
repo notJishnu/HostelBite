@@ -52,6 +52,10 @@ export interface Order {
   reason?: string;
 }
 export interface Review {
+  createdAt?: number;
+  updatedAt?: number;
+  reply?: string;
+  repliedAt?: number;
   orderId: string;
   buyerId: string;
   sellerId: string;
@@ -59,6 +63,7 @@ export interface Review {
   text: string;
 }
 export interface Message {
+  read?: boolean;
   id: string;
   orderId: string;
   senderId: string;
@@ -66,13 +71,20 @@ export interface Message {
   createdAt: number;
 }
 export interface Report {
+  reviewOrderId?: string;
+  category?: string;
+  status?: 'open' | 'reviewing' | 'resolved' | 'dismissed';
+  resolution?: string;
+  createdAt?: number;
+  events?: { status: string; note: string; createdAt: number }[];
   id: string;
   reporterId: string;
-  listingId: string;
+  listingId?: string;
   reason: string;
   resolved: boolean;
 }
 export interface Marketplace {
+  favorites?: { userId: string; listingId: string }[];
   pageCursors?: { listings: PageCursor | null; orders: PageCursor | null };
   serverNow?: number;
   preferences?: { orderAlerts: boolean; chatAlerts: boolean; listingAlerts: boolean };
@@ -137,6 +149,17 @@ export function expireOrders(input: Marketplace, now: number): Marketplace {
   return state;
 }
 export type Command =
+  | { type: 'favorite'; listingId: string; saved: boolean }
+  | { type: 'editReview'; orderId: string; stars: number; text: string }
+  | { type: 'reviewReply'; orderId: string; text: string }
+  | { type: 'readChat'; orderId: string; messageId: string }
+  | {
+      type: 'triageReport';
+      reportId: string;
+      status: 'reviewing' | 'resolved' | 'dismissed';
+      resolution: string;
+      note: string;
+    }
   | { type: 'preferences'; orderAlerts: boolean; chatAlerts: boolean; listingAlerts: boolean }
   | { type: 'device'; token: string; remove?: boolean }
   | { type: 'readNotifications' }
@@ -161,7 +184,14 @@ export type Command =
   | { type: 'follow'; sellerId: string }
   | { type: 'review'; orderId: string; stars: number; text: string }
   | { type: 'message'; id: string; orderId: string; text: string }
-  | { type: 'report'; id: string; listingId: string; reason: string }
+  | {
+      type: 'report';
+      id: string;
+      listingId?: string;
+      reviewOrderId?: string;
+      reason: string;
+      category?: string;
+    }
   | { type: 'suspend'; sellerId: string; suspended: boolean }
   | { type: 'hostel'; id: string; name: string }
   | { type: 'resolve'; reportId: string };
@@ -176,6 +206,86 @@ export function transact(
   const state = clone(expireOrders(input, now));
   const actor = person(state, actorId);
   switch (command.type) {
+    case 'favorite': {
+      const item = state.listings.find((l) => l.id === command.listingId);
+      requireThat(
+        !command.saved ||
+          (item && item.hostelId === actor.hostelId && item.sellerId !== actorId && item.published),
+        'Save available food from another seller in your hostel.',
+      );
+      state.favorites = (state.favorites ?? []).filter(
+        (f) => f.userId !== actorId || f.listingId !== command.listingId,
+      );
+      if (command.saved) state.favorites.push({ userId: actorId, listingId: command.listingId });
+      break;
+    }
+    case 'editReview': {
+      const r = state.reviews.find((r) => r.orderId === command.orderId && r.buyerId === actorId);
+      requireThat(r, 'Only the buyer can edit this review.');
+      requireThat(
+        Number.isInteger(command.stars) &&
+          command.stars >= 1 &&
+          command.stars <= 5 &&
+          command.text.length <= 500,
+        'Choose 1 to 5 stars and keep the review under 500 characters.',
+      );
+      Object.assign(r, { stars: command.stars, text: command.text.trim(), updatedAt: now });
+      break;
+    }
+    case 'reviewReply': {
+      const r = state.reviews.find((r) => r.orderId === command.orderId && r.sellerId === actorId);
+      requireThat(r && !actor.suspended, 'Only the seller can reply to this review.');
+      requireThat(
+        command.text.trim().length > 0 && command.text.length <= 500,
+        'Write a reply of 1 to 500 characters.',
+      );
+      Object.assign(r, { reply: command.text.trim(), repliedAt: now });
+      break;
+    }
+    case 'readChat': {
+      const o = state.orders.find((o) => o.id === command.orderId);
+      requireThat(
+        o && (o.buyerId === actorId || o.sellerId === actorId),
+        'This chat belongs to the order participants.',
+      );
+      const target = state.messages.findIndex(
+        (m) =>
+          m.id === command.messageId && m.orderId === command.orderId && m.senderId !== actorId,
+      );
+      requireThat(target >= 0, 'Choose a received message in this conversation.');
+      state.messages
+        .slice(0, target + 1)
+        .filter((m) => m.orderId === command.orderId && m.senderId !== actorId)
+        .forEach((m) => {
+          m.read = true;
+        });
+      break;
+    }
+    case 'triageReport': {
+      requireThat(actor.admin, 'Administrator access is required.');
+      const r = state.reports.find((r) => r.id === command.reportId);
+      requireThat(r, 'Report not found.');
+      requireThat(
+        ['reviewing', 'resolved', 'dismissed'].includes(command.status),
+        'Choose a moderation status.',
+      );
+      requireThat(
+        command.resolution.length <= 500 &&
+          command.note.length <= 1000 &&
+          (command.status === 'reviewing' || command.resolution.trim().length >= 3),
+        'Explain the decision to the reporter.',
+      );
+      Object.assign(r, {
+        status: command.status,
+        resolved: command.status !== 'reviewing',
+        resolution: command.resolution.trim(),
+      });
+      r.events = [
+        ...(r.events ?? []),
+        { status: command.status, note: command.note, createdAt: now },
+      ];
+      break;
+    }
     case 'preferences':
       state.preferences = {
         orderAlerts: command.orderAlerts,
@@ -346,6 +456,7 @@ export function transact(
         'Enter a valid phone number to share contact details.',
       );
       if (actor.hostelId !== command.hostelId) {
+        state.favorites = state.favorites?.filter((f) => f.userId !== actorId);
         requireThat(
           !state.orders.some(
             (o) => activeOrder(o) && (o.buyerId === actorId || o.sellerId === actorId),
@@ -398,6 +509,7 @@ export function transact(
       );
       requireThat(command.text.length <= 500, 'Keep your review under 500 characters.');
       state.reviews.push({
+        createdAt: now,
         orderId: order.id,
         buyerId: actorId,
         sellerId: order.sellerId,
@@ -427,11 +539,35 @@ export function transact(
     }
     case 'report':
       requireThat(
-        state.listings.some((l) => l.id === command.listingId && l.hostelId === actor.hostelId),
-        'Listing not found in your hostel.',
+        Boolean(command.listingId) !== Boolean(command.reviewOrderId) &&
+          (command.reviewOrderId
+            ? state.reviews.some(
+                (r) =>
+                  r.orderId === command.reviewOrderId &&
+                  (r.buyerId === actorId || person(state, r.sellerId).hostelId === actor.hostelId),
+              )
+            : state.listings.some(
+                (l) => l.id === command.listingId && l.hostelId === actor.hostelId,
+              )),
+        'Choose a listing or review in your hostel.',
       );
       requireThat(command.reason.trim().length >= 3, 'Please describe the issue.');
+      requireThat(
+        !state.reports.some(
+          (r) =>
+            r.reporterId === actorId &&
+            !r.resolved &&
+            (command.listingId
+              ? r.listingId === command.listingId
+              : r.reviewOrderId === command.reviewOrderId),
+        ),
+        'You already have an open report for this item.',
+      );
       state.reports.unshift({
+        reviewOrderId: command.reviewOrderId,
+        category: command.category ?? 'Other',
+        status: 'open',
+        createdAt: now,
         id: command.id,
         reporterId: actorId,
         listingId: command.listingId,
@@ -471,6 +607,7 @@ export function transact(
       const report = state.reports.find((r) => r.id === command.reportId);
       requireThat(report, 'Report not found.');
       report.resolved = true;
+      report.status = 'resolved';
       break;
     }
   }

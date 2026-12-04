@@ -19,6 +19,9 @@ for (const [name, args] of [
   ['hb_detail_v1', { collection: 'orders', target_id: 'boundary-check' }],
   ['hb_monitor_v1', {}],
   ['hb_seller_summary_v1', {}],
+  ['hb_seller_trust_v1', { seller_id: '11111111-1111-4111-8111-111111111111' }],
+  ['hb_retention_food_v1', { saved_only: true }],
+  ['hb_report_detail_v1', { report_id: 'boundary-check' }],
   ['hb_report_fault_v1', { event_id: crypto.randomUUID(), fault_code: 'render_failed', app_version: 'boundary-check', platform: 'web' }],
 ]) {
   const result = await fetch(`${url}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout(15000) });

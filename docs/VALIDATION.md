@@ -1,5 +1,7 @@
 # Verification — 4 December 2026
 
+Phase 2 has 47 passing tests and strict TypeScript checks. Migrations 014–015 are deployed; all tested endpoints reject anonymous access. Core live two-account browser acceptance passed, including image upload, order/chat/review/repeat flows, report decisions and private-note isolation. Test records are hidden and excluded from real seller metrics. See PHASE2.md for evidence and remaining native checks. The evidence below also records the earlier Phase 1 checks. The combined Android release is 0.4.0 / build 3; installation is pending.
+
 ## Passed checks
 
 - Strict TypeScript check and all 39 tests pass: 17 PostgreSQL/RLS/queue/monitoring/page tests, 10 domain tests, 3 pending-command tests, 5 notification tests, 2 cache tests, and 2 network-deadline tests.
@@ -9,7 +11,7 @@
 - Migrations 001–013 are deployed. New diagnostic/alert tables use RLS and revoke direct student access. The health monitor is active every five minutes, and push dispatch every minute.
 - Google browser sign-in, verified admin activation, session reload and KP-12 creation were observed earlier. No invented real rooms or sample products were inserted.
 - The realme RMX3842 was updated to 0.3.0 / build 2 with app data preserved. Android notification permission, token registration, scheduled push receipt and tap-to-open were confirmed. The priority fix was tested through the actual minute worker.
-- The user deferred the 0.3.1 / build 3 APK build and installation until 5 December 2026; the queued build was cancelled. The phone remains on 0.3.0 / build 2. Resume instructions are in PHASE1.md.
+- The user deferred APK building and installation until Phase 2 is complete; the queued build was cancelled. The phone remains on 0.3.0 / build 2. Resume instructions are in PHASE1.md.
 
 PGlite runs real SQL/PLpgSQL with mocked Auth/Storage schemas. It does not verify hosted cron timing or real concurrent database connections. Stock-conflict tests are sequential; do not describe them as a live two-device test.
 

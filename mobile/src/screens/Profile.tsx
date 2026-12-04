@@ -174,6 +174,17 @@ export function ProfileScreen() {
         subtitle="Your hostel details and selling preferences."
       />
       <ProfileForm key={me.id} />
+      <Button title="Saved food & sellers" kind="outline" onPress={() => nav.navigate('Saved')} />
+      <Button
+        title="View my seller profile"
+        kind="outline"
+        onPress={() => nav.navigate('Seller', { sellerId: me.id })}
+      />
+      <Button
+        title={me.admin ? 'Open moderation queue' : 'My reports'}
+        kind="outline"
+        onPress={() => nav.navigate('Reports')}
+      />
       <Notice text="Changing hostel requires no active orders and unpublishes your old listings. Room changes apply to future orders only." />
       <View style={{ gap: 8 }}>
         <Copy size={22} bold>
@@ -181,9 +192,12 @@ export function ProfileScreen() {
         </Copy>
         {followed.length ? (
           followed.map((p) => (
-            <Copy key={p.id}>
-              {p.name} · Room {p.room}
-            </Copy>
+            <Button
+              key={p.id}
+              title={`${p.name} · Room ${p.room}`}
+              kind="outline"
+              onPress={() => nav.navigate('Seller', { sellerId: p.id })}
+            />
           ))
         ) : (
           <Copy muted>Follow a seller from a product page to keep them close.</Copy>
@@ -281,6 +295,7 @@ export function AdminScreen() {
   return (
     <Page>
       <Heading title="Team admin" subtitle="Hostels, selling access, and student reports." />
+      <Button title="Open moderation queue" icon="shield" onPress={() => nav.navigate('Reports')} />
       {mode === 'live' && (
         <View style={{ gap: 12 }}>
           <Copy size={22} bold>
@@ -441,26 +456,19 @@ export function AdminScreen() {
           style={{ backgroundColor: c.surface, borderRadius: 16, padding: 16, gap: 8 }}
         >
           <Copy bold>
-            {state.listings.find((l) => l.id === r.listingId)?.name ?? 'Unavailable listing'}
+            {r.reviewOrderId
+              ? 'Reported review'
+              : (state.listings.find((l) => l.id === r.listingId)?.name ?? 'Unavailable listing')}
           </Copy>
           <Copy>{r.reason}</Copy>
           <Copy size={12} muted>
             Reported by {person(state, r.reporterId).name}
           </Copy>
           <Button
-            title="Mark reviewed"
+            title="Review in moderation queue"
             kind="outline"
-            onPress={() => perform({ type: 'resolve', reportId: r.id })}
+            onPress={() => nav.navigate('Reports')}
           />
-          {mode === 'live' && (
-            <Button
-              title="Remove reported listing"
-              kind="danger"
-              onPress={() =>
-                perform({ type: 'moderateListing', listingId: r.listingId, hidden: true })
-              }
-            />
-          )}
         </View>
       ))}
       <Copy size={13} muted>

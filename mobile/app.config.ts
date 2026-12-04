@@ -16,7 +16,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: demo ? 'HostelBite Demo' : 'HostelBite',
     slug: 'hostelbite',
-    version: '0.3.1',
+    version: '0.4.0',
     android: {
       ...config.android,
       versionCode: 3,

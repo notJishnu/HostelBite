@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useNavigation, type RouteProp } from '@react-navigation/native';
+import { useIsFocused, useNavigation, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootRoutes } from '../navigation/types';
 import {
@@ -26,6 +26,10 @@ import {
 } from '../ui/components';
 import { usePalette } from '../ui/theme';
 import { useServerPage } from '../state/useServerPage';
+import { useCart } from '../state/Cart';
+import { repeatOrder } from '../domain/retention';
+import { ReviewCard } from '../ui/Trust';
+import { useAppVisible } from '../state/useAppVisible';
 const labels: Record<Status, string> = {
   pending: 'Waiting for seller',
   accepted: 'Ready for pickup',
@@ -114,6 +118,13 @@ export function OrdersScreen() {
                 : person(state, order.buyerId).name}{' '}
               · Room {order.room}
             </Copy>
+            {state.messages.some(
+              (m) => m.orderId === order.id && m.senderId !== me.id && !m.read,
+            ) && (
+              <Copy size={13} bold style={{ color: c.primary }}>
+                Unread messages
+              </Copy>
+            )}
             <View style={common.between}>
               <Copy bold>{money(total(order))}</Copy>
               <Copy size={12} muted>
@@ -149,6 +160,11 @@ export function OrdersScreen() {
 export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }) {
   const { state, run, mode, serverOffset, loadDetail } = useStore();
   const me = useMe();
+  const cart = useCart();
+  const nav = useNavigation<NativeStackNavigationProp<RootRoutes>>();
+  const focused = useIsFocused();
+  const appVisible = useAppVisible();
+  const [repeatReady, setRepeatReady] = useState(false);
   const c = usePalette();
   const [error, setError] = useState('');
   const [cancel, setCancel] = useState(false);
@@ -160,6 +176,15 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
   const [now, setNow] = useState(Date.now());
   const missing = !state.orders.some((o) => o.id === route.params.orderId);
   const [detailLoading, setDetailLoading] = useState(false);
+  const runRef = useRef(run);
+  runRef.current = run;
+  const unread = state.messages
+    .filter((m) => m.orderId === route.params.orderId && m.senderId !== me.id && !m.read)
+    .at(-1)?.id;
+  useEffect(() => {
+    if (focused && appVisible && unread)
+      void runRef.current({ type: 'readChat', orderId: route.params.orderId, messageId: unread });
+  }, [focused, appVisible, unread, route.params.orderId, state.serverNow]);
   useEffect(() => {
     if (!loadDetail) return;
     let cancelled = false;
@@ -245,6 +270,47 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
         text={`Collect from Room ${order.room}. Pay using ${order.payment}. ${order.status === 'pending' ? 'Wait for acceptance before going to collect.' : 'The room and price above are the details agreed when you ordered.'}`}
       />
       {Boolean(order.reason) && <Notice text={order.reason!} />}
+      {order.status === 'completed' && me.id === order.buyerId && (
+        <View style={{ gap: 12 }}>
+          <Button
+            title="Order again"
+            kind="outline"
+            icon="repeat"
+            onPress={async () => {
+              setRepeatReady(false);
+              setError('');
+              try {
+                if (loadDetail)
+                  for (const line of order.lines) await loadDetail('listings', line.listingId);
+                setRepeatReady(true);
+              } catch {
+                setError('Could not check current food availability. Reconnect and try again.');
+              }
+            }}
+          />
+          {repeatReady && (
+            <>
+              <Copy>
+                Review current prices and available quantities in your bag before requesting.
+                Unavailable items will be left out.
+              </Copy>
+              <Button
+                title="Add available items to bag"
+                onPress={() => {
+                  try {
+                    const next = repeatOrder(state, order);
+                    const problem = cart.prepareRepeat(next.items, next.notices);
+                    if (problem) setError(problem);
+                    else nav.navigate('Cart');
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : 'Could not prepare this order.');
+                  }
+                }}
+              />
+            </>
+          )}
+        </View>
+      )}
       {error ? <Notice error text={error} /> : null}
       {isSeller && order.status === 'pending' && (
         <Button
@@ -331,11 +397,7 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
           />
         </View>
       )}
-      {submittedReview && (
-        <Notice
-          text={`Buyer rating: ${submittedReview.stars}/5${submittedReview.text ? ` · ${submittedReview.text}` : ''}`}
-        />
-      )}
+      {submittedReview && <ReviewCard review={submittedReview} />}
       {participant && (
         <View style={{ gap: 12 }}>
           <Copy size={22} bold>
@@ -369,9 +431,25 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
                   hour: '2-digit',
                   minute: '2-digit',
                 })}
+                {m.senderId === me.id ? (m.read ? ' · Read' : ' · Sent') : ''}
               </Copy>
             </View>
           ))}
+          {activeOrder(order) && (
+            <View style={common.wrap}>
+              {(isSeller
+                ? ['Your food is ready.', 'Please collect from the agreed room.']
+                : ['I’m on my way.', 'I’m outside the room.']
+              ).map((text) => (
+                <Chip
+                  key={text}
+                  title={text}
+                  selected={message === text}
+                  onPress={() => setMessage(text)}
+                />
+              ))}
+            </View>
+          )}
           <Field
             label="Message"
             value={message}

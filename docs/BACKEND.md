@@ -8,7 +8,9 @@ The dashboard verification returned 17 private tables, zero private tables witho
 
 Phase 1 follow-up migrations 006–013 are also deployed as of 4 December 2026, including bounded pages, monitoring and push recipient checks.
 
-**Do not rerun the initial bundle on this project.** Dashboard deployment does not populate the Supabase CLI migration ledger. Before switching to `db push`, reconcile all thirteen migration versions with the verified remote schema; do not blindly replay them. Future changes belong in new versioned migrations.
+Phase 2 migrations 014–015 are deployed as well: saved food, seller trust/history, review replies/edits, report decisions with private admin notes, read cursors with realtime invalidation, and exclusion of controlled acceptance fixtures from trust/sales totals. Core two-account browser acceptance is recorded in PHASE2.md; the explicitly labelled test fixture is unpublished/hidden and retained for audit, with no real pickup or payment.
+
+**Do not rerun the initial bundle on this project.** Dashboard deployment does not populate the Supabase CLI migration ledger. Before switching to `db push`, reconcile all fifteen migration versions with the verified remote schema; do not blindly replay them. Future changes belong in new versioned migrations.
 
 ## Authorization and transactions
 

@@ -4,7 +4,8 @@ import { createServer } from 'node:http';
 const sql = process.argv.includes('--phase1') ? (await Promise.all(['migrations/202612040011_operational_monitoring.sql','migrations/202612040012_sorted_pages.sql','migrations/202612040013_push_recipient.sql','configure-monitoring.sql'].map(file => readFile(new URL(`./${file}`, import.meta.url), 'utf8')))).join('\n') : process.argv.includes('--priority') ? await readFile(new URL('./migrations/202612040010_push_priority.sql', import.meta.url), 'utf8') : process.argv.includes('--push')
   ? await readFile(new URL('./configure-push.sql', import.meta.url), 'utf8')
   : (await Promise.all(['202612030007_bounded_snapshot.sql','202612030008_bounded_commands.sql','202612030009_detail.sql'].map(file => readFile(new URL(`./migrations/${file}`, import.meta.url), 'utf8')))).join('\n');
-const escaped = sql.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const phase2Sql = process.argv.includes('--phase2-fixes') ? await readFile(new URL('./migrations/202612040015_validation_metrics.sql', import.meta.url), 'utf8') : process.argv.includes('--phase2') ? await readFile(new URL('./migrations/202612040014_trust_retention.sql', import.meta.url), 'utf8') : sql;
+const escaped = phase2Sql.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const functionSource = await readFile(new URL('./functions/push-dispatch/index.ts', import.meta.url), 'utf8');
 createServer((req,res) => {
   if(req.url !== '/' && req.url !== '/push-function') { res.writeHead(404).end(); return; }

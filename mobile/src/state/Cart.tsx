@@ -5,12 +5,18 @@ const Context = createContext<{
   items: Item[];
   change: (id: string, delta: number) => string | null;
   clear: () => void;
+  prepareRepeat: (items: Item[], notices: string[]) => string | null;
+  notices: string[];
 } | null>(null);
 export function CartProvider({ children }: React.PropsWithChildren) {
   const [items, setItems] = useState<Item[]>([]);
+  const [notices, setNotices] = useState<string[]>([]);
   const { state } = useStore();
   const me = useMe();
-  useEffect(() => setItems([]), [me.id, me.hostelId]);
+  useEffect(() => {
+    setItems([]);
+    setNotices([]);
+  }, [me.id, me.hostelId]);
   function change(id: string, delta: number) {
     const listing = state.listings.find((l) => l.id === id);
     if (!listing) return 'This item is unavailable.';
@@ -28,7 +34,24 @@ export function CartProvider({ children }: React.PropsWithChildren) {
     return null;
   }
   return (
-    <Context.Provider value={{ items, change, clear: () => setItems([]) }}>
+    <Context.Provider
+      value={{
+        items,
+        change,
+        notices,
+        prepareRepeat: (next, warnings) => {
+          if (items.length)
+            return 'Your bag already has items. Place that order or empty the bag before repeating an order.';
+          setItems(next);
+          setNotices(warnings);
+          return null;
+        },
+        clear: () => {
+          setItems([]);
+          setNotices([]);
+        },
+      }}
+    >
       {children}
     </Context.Provider>
   );
