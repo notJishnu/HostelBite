@@ -37,3 +37,11 @@ export const fonts = {
   bold: 'NunitoSans_700Bold',
   heavy: 'NunitoSans_800ExtraBold',
 };
+// Shared native dimensions; text remains scalable with the system font setting.
+export const design = {
+  space: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, section: 32 },
+  radius: { control: 12, card: 16, sheet: 24 },
+  type: { caption: 13, label: 14, body: 16, section: 22, title: 28, display: 32 },
+  target: 48,
+  readingWidth: 680,
+} as const;

@@ -27,6 +27,7 @@ export type Store = {
     },
   ) => Promise<{ ids: string[]; nextCursor: PageCursor | null }>;
   serverOffset: number;
+  loadRecommendations?: () => Promise<import('../domain/recommendations').Recommendation[]>;
   loadDetail?: (collection: 'listings' | 'orders', id: string) => Promise<void>;
 };
 export const Context = createContext<Store | null>(null);

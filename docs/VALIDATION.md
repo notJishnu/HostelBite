@@ -1,5 +1,7 @@
 # Verification — updated 5 December 2026
 
+Phase 3 implementation has 50 passing tests, strict TypeScript checks and a successful Android bundle export. Migration 017 is deployed and its anonymous/authenticated grants were verified in the dashboard. Mobile browser checks cover compact discovery, the filter sheet, two-step onboarding and existing save/bag actions. Native Phase 3 acceptance and a replacement APK remain pending; see PHASE3.md. The device still has Phase 2 version 0.4.0.
+
 Phase 2 has 47 passing tests, strict TypeScript checks and a successful final Android bundle export. Migrations 014–016 are deployed; all tested endpoints reject anonymous access. Core live two-account browser acceptance passed, including image upload, order/chat/review/repeat flows, report decisions, private-note isolation and hidden-review submission state. The combined 0.4.0 / build 3 APK is installed on the realme RMX3842. Android verified the package version and retained notification permission; the user confirmed retained sign-in, new screens, notification tap navigation and network recovery. The native chat read marker stayed false in the background and became true after opening the conversation. Test records are hidden and excluded from real seller metrics. See PHASE2.md for evidence, the test-only cleanup audit attribution limitation, and broader pilot QA follow-ups. The evidence below also records the earlier Phase 1 checks.
 
 ## Earlier Phase 1 checks

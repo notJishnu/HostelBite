@@ -21,6 +21,7 @@ for (const [name, args] of [
   ['hb_seller_summary_v1', {}],
   ['hb_seller_trust_v1', { seller_id: '11111111-1111-4111-8111-111111111111' }],
   ['hb_retention_food_v1', { saved_only: true }],
+  ['hb_recommendations_v1', {}],
   ['hb_report_detail_v1', { report_id: 'boundary-check' }],
   ['hb_report_fault_v1', { event_id: crypto.randomUUID(), fault_code: 'render_failed', app_version: 'boundary-check', platform: 'web' }],
 ]) {

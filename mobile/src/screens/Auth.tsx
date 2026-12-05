@@ -70,6 +70,11 @@ export function PrivacyContent() {
         removed after seven days. Team admins receive service alerts when repeated errors or stuck
         orders need attention.
       </Copy>
+      <Copy>
+        Food suggestions use your saved food, followed sellers, and completed pickups. Each
+        suggestion explains why it appears. Suggestions stay within your hostel and use the data
+        already stored for your account; no external recommendation service receives it.
+      </Copy>
       <Copy size={22} bold>
         Keep it safe and simple
       </Copy>

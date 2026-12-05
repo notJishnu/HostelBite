@@ -294,6 +294,19 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
         onPress={choosePhoto}
         disabled={picking}
       />
+      <View style={{ gap: 6 }}>
+        <Copy bold size={14}>
+          A clear photo earns trust
+        </Copy>
+        <Copy size={14} muted>
+          Photograph the actual sealed pack in daylight against a plain background. Keep the whole
+          pack and label readable. Avoid filters, screenshots, and personal details in the
+          background.
+        </Copy>
+        <Copy size={13} muted>
+          Check the expiry date before listing. Photos are resized and compressed before upload.
+        </Copy>
+      </View>
       <Field
         label="Product name"
         placeholder="e.g. Salted chips, 50 g"

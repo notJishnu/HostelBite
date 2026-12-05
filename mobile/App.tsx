@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   NavigationContainer,
   DefaultTheme,
@@ -40,7 +40,8 @@ const icons: Record<string, IconName> = {
 
 function MainTabs() {
   const c = usePalette();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   return (
     <Tabs.Navigator
       screenOptions={({ route }) => ({
@@ -49,10 +50,13 @@ function MainTabs() {
         tabBarActiveTintColor: c.primary,
         tabBarActiveBackgroundColor: c.soft,
         tabBarInactiveTintColor: c.muted,
+        tabBarHideOnKeyboard: true,
         tabBarStyle: {
           backgroundColor: c.surface,
           borderTopColor: c.line,
-          ...(width < 800 ? { minHeight: 68, paddingTop: 8 } : { width: 200 }),
+          ...(width < 800
+            ? { height: Math.max(72, 52 + 18 * fontScale) + insets.bottom, paddingTop: 8 }
+            : { width: 200 }),
         },
         tabBarLabelStyle: { fontFamily: fonts.bold, fontSize: 12 },
         tabBarIcon: ({ color, size }) => (

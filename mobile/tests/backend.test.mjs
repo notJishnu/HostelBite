@@ -70,6 +70,7 @@ before(async () => {
     '202612040014_trust_retention.sql',
     '202612040015_validation_metrics.sql',
     '202612040016_review_submission_state.sql',
+    '202612050017_recommendations.sql',
   ])
     await db.exec(
       await readFile(new URL(`../../supabase/migrations/${file}`, import.meta.url), 'utf8'),
@@ -129,6 +130,55 @@ before(async () => {
     true,
   );
   await command(seller, { type: 'availability', open: true });
+});
+
+test('recommendations rank across inventory pages, isolate buyer signals and fail closed', async () => {
+  await db.exec('begin');
+  try {
+    await db.query('update private.profiles set open=true where id=$1', [seller]);
+    await db.query(
+      `insert into private.listings(id,seller_id,hostel_id,name,category,price,stock,photo)
+      select 'rec-'||n,$1,'a','A snack '||lpad(n::text,3,'0'),'Snacks',2000,5,'test.jpg' from generate_series(1,30) n`,
+      [seller],
+    );
+    await db.query(
+      `insert into private.favorites(user_id,listing_id) values($1,'rec-30'),($2,'rec-29')`,
+      [buyer, other],
+    );
+    const get = async (user) =>
+      (await as(user, () => db.query('select public.hb_recommendations_v1() as items'))).rows[0]
+        .items;
+    const picks = await get(buyer);
+    assert.equal(picks.length, 4);
+    assert.equal(picks[0].id, 'rec-30');
+    assert.equal(picks[0].reason, 'Saved by you');
+    assert.ok(picks.every((p) => p.hostelId === 'a' && p.sellerId !== buyer));
+    assert.ok(!picks.some((p) => p.id === 'rec-29' && p.reason === 'Saved by you'));
+    await db.query("update private.listings set moderated=true where id='rec-30'");
+    assert.ok(!(await get(buyer)).some((p) => p.id === 'rec-30'));
+    await db.query('update private.profiles set suspended=true where id=$1', [seller]);
+    assert.ok(!(await get(buyer)).some((p) => p.sellerId === seller));
+    await db.exec('set role anon; savepoint anonymous_rec');
+    await assert.rejects(db.query('select public.hb_recommendations_v1()'));
+    await db.exec('rollback to savepoint anonymous_rec; reset role');
+    await db.query('update private.profiles set suspended=false where id=$1', [seller]);
+    await db.exec("update private.listings set moderated=false where id='rec-30'");
+    await db.query('delete from private.favorites where user_id=$1', [buyer]);
+    await db.query(
+      `insert into private.orders(id,buyer_id,seller_id,hostel_id,room,payment,status,deadline,validation_only)
+      values('rec-validation',$1,$2,'a','101','UPI','completed',now(),true)`,
+      [buyer, seller],
+    );
+    await db.exec(
+      "insert into private.order_lines values('rec-validation','rec-30','A snack 030',2000,1)",
+    );
+    assert.ok(!(await get(buyer)).some((p) => p.reason === 'You’ve ordered this before'));
+    await db.exec("update private.orders set validation_only=false where id='rec-validation'");
+    assert.equal((await get(buyer))[0].id, 'rec-30');
+    assert.equal((await get(buyer))[0].reason, 'You’ve ordered this before');
+  } finally {
+    await db.exec('rollback');
+  }
 });
 
 test('saved food is private, same-hostel, paged and idempotent', async () => {

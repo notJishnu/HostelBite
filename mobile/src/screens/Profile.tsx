@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Switch, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { BackHandler, Switch, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootRoutes } from '../navigation/types';
@@ -20,87 +20,140 @@ function ProfileForm({ onboarding = false }: { onboarding?: boolean }) {
   const [sharePhone, setSharePhone] = useState(me.sharePhone);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (!onboarding || step !== 1) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setStep(0);
+      setError('');
+      return true;
+    });
+    return () => subscription.remove();
+  }, [onboarding, step]);
   return (
     <View style={{ gap: 16 }}>
-      <Field
-        label="Your name"
-        value={name}
-        onChangeText={(value) => {
-          setName(value);
-          setSaved(false);
-        }}
-        placeholder="What should we call you?"
-        maxLength={60}
-      />
-      <Copy bold>Your hostel</Copy>
-      <View style={common.wrap}>
-        {state.hostels
-          .filter((h) => h.active)
-          .map((h) => (
-            <Chip
-              key={h.id}
-              title={h.name}
-              selected={h.id === hostelId}
-              onPress={async () => {
-                setHostelId(h.id);
-                setSaved(false);
-              }}
-            />
-          ))}
-      </View>
-      <Field
-        label="Room number · visible on your listings"
-        value={room}
-        onChangeText={setRoom}
-        maxLength={30}
-      />
-      {!onboarding && (
+      {onboarding && (
+        <Copy size={14} bold>
+          {step === 0 ? 'Step 1 of 2 · Your hostel' : 'Step 2 of 2 · Your pickup details'}
+        </Copy>
+      )}
+      {(!onboarding || step === 1) && (
         <>
-          <Copy bold>Payments you accept as a seller</Copy>
+          <Field
+            label="Your name"
+            value={name}
+            onChangeText={(value) => {
+              setName(value);
+              setSaved(false);
+            }}
+            placeholder="What should we call you?"
+            maxLength={60}
+          />
+        </>
+      )}
+      {(!onboarding || step === 0) && (
+        <>
+          <Copy bold>Your hostel</Copy>
           <View style={common.wrap}>
-            {payments.map((p) => (
-              <Chip key={p} title={p} selected={payment === p} onPress={() => setPayment(p)} />
-            ))}
+            {state.hostels
+              .filter((h) => h.active)
+              .map((h) => (
+                <Chip
+                  key={h.id}
+                  title={h.name}
+                  selected={h.id === hostelId}
+                  onPress={async () => {
+                    setHostelId(h.id);
+                    setSaved(false);
+                  }}
+                />
+              ))}
           </View>
-          <View style={common.between}>
-            <Copy style={{ flex: 1 }}>Show my phone / WhatsApp on my listings</Copy>
-            <Switch
-              accessibilityLabel="Share contact number on listings"
-              value={sharePhone}
-              onValueChange={setSharePhone}
-            />
-          </View>
-          {sharePhone && (
-            <Field
-              label="Phone with country code (e.g. +91…)"
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              maxLength={16}
+          {onboarding && (
+            <Copy muted size={14}>
+              You’ll see food from this hostel. Membership is self-declared; choose where you
+              currently live.
+            </Copy>
+          )}
+        </>
+      )}
+      {onboarding && step === 0 ? (
+        <Button
+          title="Continue"
+          disabled={!state.hostels.some((h) => h.active && h.id === hostelId)}
+          onPress={() => setStep(1)}
+        />
+      ) : (
+        <>
+          <Field
+            label="Room number · visible on your listings"
+            value={room}
+            onChangeText={setRoom}
+            maxLength={30}
+          />
+          {!onboarding && (
+            <>
+              <Copy bold>Payments you accept as a seller</Copy>
+              <View style={common.wrap}>
+                {payments.map((p) => (
+                  <Chip key={p} title={p} selected={payment === p} onPress={() => setPayment(p)} />
+                ))}
+              </View>
+              <View style={common.between}>
+                <Copy style={{ flex: 1 }}>Show my phone / WhatsApp on my listings</Copy>
+                <Switch
+                  accessibilityLabel="Share contact number on listings"
+                  value={sharePhone}
+                  onValueChange={setSharePhone}
+                />
+              </View>
+              {sharePhone && (
+                <Field
+                  label="Phone with country code (e.g. +91…)"
+                  value={phone}
+                  onChangeText={setPhone}
+                  keyboardType="phone-pad"
+                  maxLength={16}
+                />
+              )}
+            </>
+          )}
+          {error ? <Notice error text={error} /> : null}
+          {saved && <Notice text="Profile saved." />}
+          <Button
+            title={
+              onboarding
+                ? mode === 'demo'
+                  ? 'Enter the demo'
+                  : 'Join your hostel'
+                : 'Save profile'
+            }
+            onPress={async () => {
+              const result = await run({
+                type: 'profile',
+                name,
+                room,
+                hostelId,
+                payment,
+                phone,
+                sharePhone,
+              });
+              setError(result.ok ? '' : result.error);
+              setSaved(result.ok);
+            }}
+          />
+          {onboarding && (
+            <Button
+              title="Back to hostel selection"
+              kind="outline"
+              onPress={() => {
+                setError('');
+                setStep(0);
+              }}
             />
           )}
         </>
       )}
-      {error ? <Notice error text={error} /> : null}
-      {saved && <Notice text="Profile saved." />}
-      <Button
-        title={
-          onboarding ? (mode === 'demo' ? 'Enter the demo' : 'Join your hostel') : 'Save profile'
-        }
-        onPress={async () => {
-          const result = await run({
-            type: 'profile',
-            name,
-            room,
-            hostelId,
-            payment,
-            phone,
-            sharePhone,
-          });
-          setError(result.ok ? '' : result.error);
-          setSaved(result.ok);
-        }}
-      />
     </View>
   );
 }
@@ -111,7 +164,7 @@ export function WelcomeScreen() {
   const [error, setError] = useState('');
   return (
     <Page>
-      <View style={{ paddingTop: 40, gap: 12 }}>
+      <View style={{ paddingTop: 16, gap: 12 }}>
         <Copy size={38} bold>
           HostelBite
         </Copy>
@@ -151,10 +204,21 @@ export function WelcomeScreen() {
         </>
       )}
       <ProfileForm onboarding />
+      <View style={{ gap: 8 }}>
+        <Copy bold>How pickup works</Copy>
+        <Copy size={14} muted>
+          Request food from an open seller. They have 15 minutes to accept. Once accepted, collect
+          within 30 minutes and pay the seller directly with cash or UPI.
+        </Copy>
+        <Copy size={14} muted>
+          Sell only sealed, in-date packaged food. Your room is visible on listings so buyers can
+          find you.
+        </Copy>
+      </View>
       {mode === 'demo' && (
         <Copy size={13} muted>
-          Google sign-in will be added with the live backend. You can explore the full order cycle
-          using demo accounts from Profile.
+          Explore the order cycle using sample accounts from Profile. The live app uses Google
+          sign-in.
         </Copy>
       )}
       {mode === 'live' && <Button title="Sign out" kind="outline" onPress={signOut} />}

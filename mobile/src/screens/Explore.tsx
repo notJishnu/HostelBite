@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useNavigation, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -22,6 +22,10 @@ import {
 import { usePalette } from '../ui/theme';
 import { useServerPage } from '../state/useServerPage';
 import { ReportForm, ReviewCard } from '../ui/Trust';
+import { BottomSheet } from '../ui/BottomSheet';
+import { FoodCard } from '../ui/FoodCard';
+import { fonts } from '../ui/theme';
+import { Recommendations } from '../ui/Recommendations';
 type Nav = NativeStackNavigationProp<RootRoutes>;
 
 export function ExploreScreen() {
@@ -35,6 +39,8 @@ export function ExploreScreen() {
   const [sort, setSort] = useState<'Name' | 'Price: low first' | 'Price: high first'>('Name');
   const [budget, setBudget] = useState(false);
   const [upi, setUpi] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersRef = useRef<React.ComponentRef<typeof View>>(null);
   const [limit, setLimit] = useState(20);
   const page = useServerPage('listings', {
     search_text: search.trim(),
@@ -44,7 +50,8 @@ export function ExploreScreen() {
     sort_by: sort === 'Name' ? 'name' : sort === 'Price: low first' ? 'price_asc' : 'price_desc',
   });
   useEffect(() => setLimit(20), [search, category, sort, budget, upi]);
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const singleColumn = width < 360 || fontScale > 1.3;
   const listings = state.listings
     .filter((l) => {
       const seller = person(state, l.sellerId);
@@ -74,48 +81,64 @@ export function ExploreScreen() {
   return (
     <Page>
       <View style={common.between}>
-        <View style={common.row}>
+        <View style={[common.row, { flex: 1 }]}>
           <Icon name="map-pin" color={c.primary} />
-          <View>
+          <View style={{ flex: 1 }}>
             <Copy bold>{state.hostels.find((h) => h.id === me.hostelId)?.name}</Copy>
             <Copy size={12} muted>
               KIIT campus · pickup only
             </Copy>
           </View>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Open bag, ${cart.items.reduce((n, i) => n + i.quantity, 0)} items`}
-          onPress={() => nav.navigate('Cart')}
-          style={{
-            minWidth: 48,
-            minHeight: 48,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: c.soft,
-            borderRadius: 14,
-          }}
-        >
-          <Icon name="shopping-bag" color={c.primary} />
-          {cart.items.length > 0 && (
-            <Copy size={12} bold>
-              {cart.items.reduce((n, i) => n + i.quantity, 0)}
-            </Copy>
-          )}
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Saved food & sellers"
+            onPress={() => nav.navigate('Saved')}
+            style={{
+              minWidth: 48,
+              minHeight: 48,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 14,
+              backgroundColor: c.surface,
+            }}
+          >
+            <Icon name="heart" color={c.primary} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Open bag, ${cart.items.reduce((n, i) => n + i.quantity, 0)} items`}
+            onPress={() => nav.navigate('Cart')}
+            style={{
+              minWidth: 48,
+              minHeight: 48,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: c.soft,
+              borderRadius: 14,
+            }}
+          >
+            <Icon name="shopping-bag" color={c.primary} />
+            {cart.items.length > 0 && (
+              <Copy size={12} bold>
+                {cart.items.reduce((n, i) => n + i.quantity, 0)}
+              </Copy>
+            )}
+          </Pressable>
+        </View>
       </View>
       <View style={{ gap: 6 }}>
-        <Copy size={32} bold>
+        <Copy
+          size={30}
+          bold
+          accessibilityRole="header"
+          style={{ fontFamily: fonts.heavy, lineHeight: 36 }}
+        >
           Good food.{'\n'}Just down the hall.
         </Copy>
         <Copy muted>Find your next snack from students nearby.</Copy>
       </View>
-      <Button
-        title="Saved food & sellers"
-        kind="outline"
-        icon="heart"
-        onPress={() => nav.navigate('Saved')}
-      />
       <Field
         label="Find something tasty"
         placeholder="Search food or a seller"
@@ -137,18 +160,60 @@ export function ExploreScreen() {
           />
         ))}
       </ScrollView>
-      <View style={common.between}>
-        <Copy size={21} bold>
-          Available in your hostel
-        </Copy>
-        <Copy size={13} muted>
-          {listings.length} items
-        </Copy>
+      <View style={{ gap: 8 }}>
+        <View style={common.between}>
+          <Copy size={22} bold accessibilityRole="header" style={{ flex: 1 }}>
+            Available now
+          </Copy>
+          <Button
+            title={`Filters${budget || upi || sort !== 'Name' ? ' · active' : ''}`}
+            kind="outline"
+            icon="sliders"
+            focusRef={filtersRef}
+            onPress={() => setFiltersOpen(true)}
+          />
+        </View>
+        {(budget || upi || sort !== 'Name') && (
+          <Copy size={13} muted>
+            {[budget && '₹50 or less', upi && 'Accepts UPI', sort !== 'Name' && sort]
+              .filter(Boolean)
+              .join(' · ')}
+          </Copy>
+        )}
       </View>
-      <View style={common.wrap}>
-        <Chip title="₹50 or less" selected={budget} onPress={() => setBudget(!budget)} />
-        <Chip title="Accepts UPI" selected={upi} onPress={() => setUpi(!upi)} />
-      </View>
+      <BottomSheet
+        visible={filtersOpen}
+        title="Find your next snack"
+        onClose={() => setFiltersOpen(false)}
+        returnFocusRef={filtersRef}
+      >
+        <Copy bold>Preferences</Copy>
+        <View style={common.wrap}>
+          <Chip title="₹50 or less" selected={budget} onPress={() => setBudget(!budget)} />
+          <Chip title="Accepts UPI" selected={upi} onPress={() => setUpi(!upi)} />
+        </View>
+        <Copy bold>Sort food</Copy>
+        <View style={{ gap: 8 }}>
+          {(['Name', 'Price: low first', 'Price: high first'] as const).map((value) => (
+            <Chip
+              key={value}
+              title={value}
+              selected={sort === value}
+              onPress={() => setSort(value)}
+            />
+          ))}
+        </View>
+        <Button title="Show food" onPress={() => setFiltersOpen(false)} />
+        <Button
+          title="Reset filters"
+          kind="outline"
+          onPress={() => {
+            setBudget(false);
+            setUpi(false);
+            setSort('Name');
+          }}
+        />
+      </BottomSheet>
       {page.loading && <Copy accessibilityLiveRegion="polite">Loading food…</Copy>}
       {Boolean(page.error) && (
         <>
@@ -156,20 +221,6 @@ export function ExploreScreen() {
           <Button title="Retry food search" kind="outline" onPress={page.retry} />
         </>
       )}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8 }}
-      >
-        {(['Name', 'Price: low first', 'Price: high first'] as const).map((value) => (
-          <Chip
-            key={value}
-            title={value}
-            selected={sort === value}
-            onPress={() => setSort(value)}
-          />
-        ))}
-      </ScrollView>
       {listings.length === 0 && !page.loading && !page.error ? (
         <View style={{ gap: 12 }}>
           <Empty
@@ -197,42 +248,20 @@ export function ExploreScreen() {
           {listings.slice(0, limit).map((item) => {
             const seller = person(state, item.sellerId);
             return (
-              <Pressable
+              <View
                 key={item.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.name}, ${money(item.price)}, ${item.stock} available, ${seller.name}, room ${seller.room}`}
-                onPress={() => nav.navigate('Product', { listingId: item.id })}
-                style={({ pressed }) => ({
-                  width: width < 360 ? '100%' : '48%',
+                style={{
+                  width: singleColumn ? '100%' : '48%',
                   flexGrow: 1,
-                  maxWidth: width < 360 ? '100%' : '49%',
-                  backgroundColor: c.surface,
-                  borderRadius: 16,
-                  padding: 10,
-                  gap: 8,
-                  opacity: pressed ? 0.7 : 1,
-                })}
+                  maxWidth: singleColumn ? '100%' : '49%',
+                }}
               >
-                <FoodPhoto item={item} />
-                <Copy size={12} muted>
-                  {item.category}
-                </Copy>
-                <Copy bold>{item.name}</Copy>
-                <Copy size={13} muted>
-                  {seller.name} · Room {seller.room}
-                </Copy>
-                <View style={common.between}>
-                  <Copy size={20} bold>
-                    {money(item.price)}
-                  </Copy>
-                  <View style={{ backgroundColor: c.soft, borderRadius: 10, padding: 8 }}>
-                    <Icon name="arrow-up-right" color={c.primary} size={20} />
-                  </View>
-                </View>
-                <Copy size={12} style={{ color: c.green }}>
-                  {item.stock} available
-                </Copy>
-              </Pressable>
+                <FoodCard
+                  item={item}
+                  seller={seller}
+                  onPress={() => nav.navigate('Product', { listingId: item.id })}
+                />
+              </View>
             );
           })}
         </View>
@@ -255,6 +284,7 @@ export function ExploreScreen() {
           }}
         />
       )}
+      {!search && category === 'All' && !budget && !upi && sort === 'Name' && <Recommendations />}
       {mode === 'demo' ? (
         <Notice text="Local demo · Sample people, hostels, and products. No real orders or payments are sent." />
       ) : (

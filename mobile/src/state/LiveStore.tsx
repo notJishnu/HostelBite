@@ -3,7 +3,8 @@ import { AppState } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 import { backend, clearPhotoCache, hydratePhotos, uploadPhoto } from '../services/backend';
-import type { Command, Marketplace, PageCursor } from '../domain/marketplace';
+import type { Command, Listing, Marketplace, PageCursor } from '../domain/marketplace';
+import type { Recommendation } from '../domain/recommendations';
 import { Context, type Result } from './context';
 import { unregisterNotifications } from '../services/notifications';
 import { secureStorage } from '../services/secureStorage';
@@ -103,6 +104,23 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
     },
     [],
   );
+  const loadRecommendations = useCallback(async (): Promise<Recommendation[]> => {
+    if (!backend || !currentUser.current) throw new Error('Sign in to continue.');
+    const epoch = generation.current;
+    const revision = sequence.current;
+    const { data, error } = await backend.rpc('hb_recommendations_v1');
+    if (error) throw new Error('Suggestions are unavailable. You can still browse all food below.');
+    const rows = data as (Listing & { reason: string })[];
+    const hydrated = await hydratePhotos({ ...latest.current, listings: rows });
+    if (epoch !== generation.current || revision !== sequence.current)
+      throw new Error('Your data changed. Try again.');
+    const merged = new Map(latest.current.listings.map((item) => [item.id, item]));
+    for (const item of hydrated.listings) merged.set(item.id, item);
+    const next = { ...latest.current, listings: [...merged.values()] };
+    latest.current = next;
+    setState(next);
+    return rows.map(({ id, reason }) => ({ id, reason }));
+  }, []);
   const loadDetail = useCallback(async (collection: 'listings' | 'orders', id: string) => {
     if (!backend || !currentUser.current) return;
     const epoch = generation.current;
@@ -340,6 +358,7 @@ export function LiveStoreProvider({ children }: React.PropsWithChildren) {
         run,
         refresh,
         loadPage,
+        loadRecommendations,
         loadDetail,
         serverOffset,
         retrySave: () => void retryLoad(),

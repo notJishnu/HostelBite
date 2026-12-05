@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,9 +16,11 @@ import {
 } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fonts, usePalette } from './theme';
+import { design, fonts, usePalette } from './theme';
 import type { Listing } from '../domain/marketplace';
 export type IconName = React.ComponentProps<typeof Feather>['name'];
+type InputHandle = React.ComponentRef<typeof TextInput>;
+const KeyboardFocus = createContext<(input: InputHandle) => void>(() => {});
 export function Copy({
   children,
   size = 16,
@@ -33,7 +36,7 @@ export function Copy({
       style={[
         {
           color: muted ? c.muted : c.ink,
-          fontFamily: bold ? fonts.bold : fonts.regular,
+          fontFamily: bold ? (size >= 22 ? fonts.heavy : fonts.bold) : fonts.regular,
           fontSize: size,
           lineHeight: size * 1.4,
         },
@@ -63,6 +66,7 @@ export function Button({
   disabled = false,
   icon,
   style,
+  focusRef,
 }: {
   title: string;
   onPress: () => unknown | Promise<unknown>;
@@ -70,6 +74,7 @@ export function Button({
   disabled?: boolean;
   icon?: IconName;
   style?: ViewStyle;
+  focusRef?: React.Ref<React.ComponentRef<typeof View>>;
 }) {
   const c = usePalette();
   const lock = useRef(false);
@@ -96,6 +101,7 @@ export function Button({
   return (
     <View style={{ gap: 6 }}>
       <Pressable
+        ref={focusRef}
         accessibilityRole="button"
         accessibilityLabel={title}
         accessibilityState={{ disabled: disabled || working, busy: working }}
@@ -103,10 +109,10 @@ export function Button({
         onPress={press}
         style={({ pressed }) => [
           {
-            minHeight: 48,
+            minHeight: design.target,
             paddingHorizontal: 16,
             paddingVertical: 12,
-            borderRadius: 12,
+            borderRadius: design.radius.control,
             backgroundColor: fill,
             borderColor: kind === 'outline' ? c.line : 'transparent',
             borderWidth: 1,
@@ -170,15 +176,29 @@ export function Field({
   ...props
 }: TextInputProps & { label: string; error?: string }) {
   const c = usePalette();
+  const [focused, setFocused] = useState(false);
+  const inputRef = useRef<InputHandle>(null);
+  const revealInput = useContext(KeyboardFocus);
   return (
     <View style={{ gap: 6 }}>
-      <Copy size={14} bold>
+      <Copy size={design.type.label} bold>
         {label}
       </Copy>
       <TextInput
+        ref={inputRef}
         accessibilityLabel={label}
         placeholderTextColor={c.muted}
         {...props}
+        onFocus={(event) => {
+          setFocused(true);
+          if (inputRef.current) revealInput(inputRef.current);
+          props.onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          props.onBlur?.(event);
+        }}
+        selectionColor={c.primary}
         style={[
           {
             fontFamily: fonts.regular,
@@ -186,7 +206,7 @@ export function Field({
             color: c.ink,
             minHeight: 52,
             borderWidth: 1,
-            borderColor: error ? c.danger : c.line,
+            borderColor: error ? c.danger : focused ? c.primary : c.line,
             borderRadius: 12,
             padding: 14,
             backgroundColor: c.surface,
@@ -220,39 +240,98 @@ export function Notice({ text, error = false }: { text: string; error?: boolean 
 export function Page({ children, scroll = true }: React.PropsWithChildren<{ scroll?: boolean }>) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const rootRef = useRef<React.ComponentRef<typeof View>>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const activeInput = useRef<InputHandle | null>(null);
+  const scrollY = useRef(0);
+  const frame = useRef<number | null>(null);
+  const [pageTop, setPageTop] = useState(0);
+  const reveal = useCallback(() => {
+    if (Platform.OS === 'web') return;
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      const input = activeInput.current;
+      const keyboard = Keyboard.metrics();
+      if (!input?.isFocused() || !keyboard) return;
+      input.measureInWindow((_x, y, _w, height) => {
+        scrollRef.current?.getNativeScrollRef()?.measureInWindow((_sx, sy, _sw, sh) => {
+          if (!input.isFocused()) return;
+          const overlap = y + height + 16 - Math.min(keyboard.screenY, sy + sh);
+          if (overlap > 0)
+            scrollRef.current?.scrollTo({ y: scrollY.current + overlap, animated: false });
+        });
+      });
+    });
+  }, []);
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidShow', reveal);
+    return () => {
+      subscription.remove();
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+    };
+  }, [reveal]);
+  const focusInput = useCallback(
+    (input: InputHandle) => {
+      activeInput.current = input;
+      reveal();
+    },
+    [reveal],
+  );
   const content = (
     <View
       style={{
         width: '100%',
-        maxWidth: 680,
+        maxWidth: design.readingWidth,
         alignSelf: 'center',
         padding: 20,
         paddingBottom: 24 + inset.bottom,
         gap: 20,
       }}
     >
-      {children}
+      <KeyboardFocus.Provider value={focusInput}>{children}</KeyboardFocus.Provider>
     </View>
   );
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: c.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <View
+      ref={rootRef}
+      style={{ flex: 1 }}
+      onLayout={() => rootRef.current?.measureInWindow((_x, y) => setPageTop(y))}
     >
-      {scroll ? (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-          {content}
-        </ScrollView>
-      ) : (
-        content
-      )}
-    </KeyboardAvoidingView>
+      <KeyboardAvoidingView
+        style={{ flex: 1, backgroundColor: c.background }}
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}
+        keyboardVerticalOffset={pageTop}
+      >
+        {scroll ? (
+          <ScrollView
+            ref={scrollRef}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ flexGrow: 1 }}
+            onLayout={reveal}
+            scrollEventThrottle={16}
+            onScroll={(event) => {
+              scrollY.current = event.nativeEvent.contentOffset.y;
+            }}
+          >
+            {content}
+          </ScrollView>
+        ) : (
+          content
+        )}
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 export function Heading({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <View style={{ gap: 4 }}>
-      <Copy size={28} bold>
+      <Copy
+        size={design.type.title}
+        bold
+        accessibilityRole="header"
+        style={{ fontFamily: fonts.heavy, lineHeight: 34 }}
+      >
         {title}
       </Copy>
       {subtitle ? <Copy muted>{subtitle}</Copy> : null}
@@ -286,7 +365,8 @@ export function Empty({
 export function FoodPhoto({ item, height = 135 }: { item: Listing; height?: number }) {
   const c = usePalette();
   const [failed, setFailed] = React.useState(false);
-  if (!item.photo.startsWith('demo:') && !failed)
+  React.useEffect(() => setFailed(false), [item.photo]);
+  if (item.photo && !item.photo.startsWith('demo:') && !failed)
     return (
       <Image
         source={{ uri: item.photo }}
@@ -320,7 +400,7 @@ export function FoodPhoto({ item, height = 135 }: { item: Listing; height?: numb
     >
       <Icon name={symbols[item.category]} size={44} color={c.ink} />
       <Copy size={12} muted>
-        {failed ? 'Photo unavailable' : 'Demo product'}
+        {item.photo.startsWith('demo:') ? 'Demo product' : 'Photo unavailable'}
       </Copy>
     </View>
   );

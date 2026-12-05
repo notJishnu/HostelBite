@@ -10,7 +10,9 @@ Phase 1 follow-up migrations 006–013 are also deployed as of 4 December 2026, 
 
 Phase 2 migrations 014–016 are deployed as well: saved food, seller trust/history, review replies/edits, report decisions with private admin notes, read cursors with realtime invalidation, exclusion of controlled acceptance fixtures from trust/sales totals, and buyer-only submission markers for hidden reviews. Core two-account browser acceptance is recorded in PHASE2.md; the explicitly labelled test fixture is unpublished/hidden and retained for audit, with no real pickup or payment.
 
-**Do not rerun the initial bundle on this project.** Dashboard deployment does not populate the Supabase CLI migration ledger. Before switching to `db push`, reconcile all sixteen migration versions with the verified remote schema; do not blindly replay them. Future changes belong in new versioned migrations.
+Phase 3 migration 017 is deployed as of 5 December 2026. `hb_recommendations_v1` returns at most four same-hostel available candidates ranked by the signed-in buyer's saved food, follows and completed non-validation pickups. It uses a fixed empty search path, rejects anonymous execution and never returns another buyer's preference records. See `PHASE3.md` for UI and release acceptance status.
+
+**Do not rerun the initial bundle on this project.** Dashboard deployment does not populate the Supabase CLI migration ledger. Before switching to `db push`, reconcile all seventeen migration versions with the verified remote schema; do not blindly replay them. Future changes belong in new versioned migrations.
 
 ## Authorization and transactions
 
