@@ -299,6 +299,100 @@ test('deactivation blocks new marketplace activity but preserves existing orders
   }
 });
 
+test('paused hostel orders keep their agreed details and release reserved stock on authorized cancellation', async () => {
+  await db.exec('begin');
+  try {
+    assert.equal(
+      (
+        await command(other, {
+          type: 'profile',
+          name: 'Other',
+          hostelId: 'b',
+          room: '201',
+          payment: 'UPI',
+        })
+      ).ok,
+      true,
+    );
+    assert.equal((await command(buyer, order('cancel-during-pause', 2))).ok, true);
+    assert.equal(
+      (await command(seller, { type: 'accept', orderId: 'cancel-during-pause' })).ok,
+      true,
+    );
+    assert.equal(
+      (
+        await command(seller, {
+          type: 'listing',
+          listing: {
+            id: 'test-chips',
+            sellerId: seller,
+            hostelId: 'a',
+            name: 'Sealed chips',
+            description: '',
+            category: 'Snacks',
+            price: 3000,
+            stock: 6,
+            photo: `${seller}/photo.jpg`,
+            published: true,
+          },
+        })
+      ).ok,
+      true,
+    );
+    assert.equal((await command(admin, { type: 'hostelStatus', id: 'a', active: false })).ok, true);
+    assert.equal(
+      (
+        await command(seller, {
+          type: 'profile',
+          name: 'Seller',
+          hostelId: 'a',
+          room: '205',
+          payment: 'Cash',
+        })
+      ).ok,
+      true,
+    );
+    assert.equal(
+      (
+        await command(buyer, {
+          type: 'message',
+          orderId: 'cancel-during-pause',
+          id: 'cancel-chat',
+          text: 'I cannot make pickup.',
+        })
+      ).ok,
+      true,
+    );
+    const cancel = {
+      type: 'cancel',
+      orderId: 'cancel-during-pause',
+      reason: 'Cannot make pickup.',
+    };
+    assert.equal((await command(other, cancel)).ok, false);
+    const outsider = await command(other, { type: 'readNotifications' });
+    assert.ok(!outsider.state.orders.some((item) => item.id === cancel.orderId));
+    assert.ok(!outsider.state.messages.some((message) => message.orderId === cancel.orderId));
+
+    const cancelled = await command(buyer, cancel);
+    assert.equal(cancelled.ok, true, cancelled.error);
+    const saved = cancelled.state.orders.find((item) => item.id === cancel.orderId);
+    assert.equal(saved.status, 'cancelled');
+    assert.equal(saved.hostelId, 'a');
+    assert.equal(saved.room, '101');
+    assert.equal(saved.payment, 'UPI');
+    assert.equal(saved.lines[0].price, 2000);
+    assert.equal(saved.lines[0].quantity, 2);
+    assert.ok(cancelled.state.messages.some((message) => message.id === 'cancel-chat'));
+    assert.equal((await command(buyer, cancel)).ok, false);
+    const {
+      rows: [listing],
+    } = await db.query("select stock,price from private.listings where id='test-chips'");
+    assert.deepEqual(listing, { stock: 8, price: 3000 });
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
 test('recommendations rank across inventory pages, isolate buyer signals and fail closed', async () => {
   await db.exec('begin');
   try {

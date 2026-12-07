@@ -12,9 +12,21 @@
 
 ## Local verification
 
-- TypeScript and all 55 automated tests passed. The database suite applied migration 018 over existing hostel, profile and listing fixtures. It verified admin authorization, duplicate rejection, onboarding visibility, paused legacy and current checkout, order/chat preservation and reactivation. The client tests cover cache removal, notification routing, and recovery of a staged hostel submission after retry.
-- Android and web bundle exports passed. Bundling does not verify installation, native device behavior, or hosted database behavior.
-- The Playwright demo smoke test passed. It covered signup in the demo, purchase, chat, pickup, review, hostel staging and editing, activation and deactivation, participant order history during a pause, reactivation, and seller suspension.
+- TypeScript and all 56 automated tests passed. The database suite applied migration 018 over existing hostel, profile and listing fixtures. It verified admin authorization, duplicate rejection, onboarding visibility, hostel isolation, paused legacy and current checkout, order completion and reactivation. The cancellation regression verified agreed price, quantity, hostel, pickup room, payment method, and private chat after the seller's current details changed. It also verified that only authorized participants can cancel and that stock is restored once. The client tests cover cache removal, notification routing, and recovery of staged hostel submissions after retry.
+- The web export passed after the follow-up. The Android export passed on the initial 4.1 slice. Hosted and device acceptance remain open.
+- The Playwright demo smoke test passed after the follow-up. It verified that paused sellers cannot start or edit listings and that a buyer can still open their order history. It also covered onboarding, purchase, chat, pickup, review, hostel staging and editing, activation, reactivation, and seller suspension.
+
+## Modified files
+
+| Area | Files |
+| --- | --- |
+| Database | `supabase/migrations/202612070018_hostel_lifecycle.sql` |
+| Admin and marketplace screens | `mobile/src/screens/{HostelDirectory,Profile,Explore,Sell,Trust}.tsx` |
+| State and command handling | `mobile/src/domain/marketplace.ts`, `mobile/src/state/Cart.tsx`, `mobile/src/state/mergeSnapshot.ts`, `mobile/src/services/pendingCommand.ts`, `mobile/src/navigation/notificationTarget.ts` |
+| Tests | `mobile/tests/backend.test.mjs`, `mobile/tests/{marketplace,mergeSnapshot,notificationTarget,pendingCommand}.test.ts`, `mobile/scripts/preview-check.mjs` |
+| Documentation | `docs/PHASE_4_AUDIT.md`, `docs/PHASE_4_COMPLETION_REPORT.md` |
+
+The follow-up review adds seller control guards and regression coverage only. Migration 018 and the existing RPC signatures remain unchanged.
 
 ## Rollout and remaining acceptance
 
