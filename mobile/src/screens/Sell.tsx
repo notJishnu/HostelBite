@@ -25,6 +25,7 @@ import { backend } from '../services/backend';
 export function SellScreen() {
   const { state, run, mode } = useStore();
   const me = useMe();
+  const activeHostel = state.hostels.some((h) => h.id === me.hostelId && h.active);
   const nav = useNavigation<NativeStackNavigationProp<RootRoutes>>();
   const c = usePalette();
   const [error, setError] = useState('');
@@ -55,12 +56,16 @@ export function SellScreen() {
       <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 18, gap: 8 }}>
         <View style={common.between}>
           <Copy size={20} bold>
-            {me.open && !me.suspended ? 'You’re open for orders' : 'Your shop is closed'}
+            {!activeHostel
+              ? 'New orders are paused'
+              : me.open && !me.suspended
+                ? 'You’re open for orders'
+                : 'Your shop is closed'}
           </Copy>
           <Switch
             accessibilityLabel="Accept new orders"
             value={me.open && !me.suspended}
-            disabled={me.suspended}
+            disabled={me.suspended || (!activeHostel && !me.open)}
             trackColor={{ true: c.primary }}
             onValueChange={async (open) => {
               const result = await run({ type: 'availability', open });
@@ -69,7 +74,9 @@ export function SellScreen() {
           />
         </View>
         <Copy size={14} muted>
-          Close your shop manually when you’re away. Existing orders still need your attention.
+          {activeHostel
+            ? 'Close your shop manually when you’re away. Existing orders still need your attention.'
+            : 'You can close your shop and continue handling existing orders.'}
         </Copy>
       </View>
       {me.suspended && (
@@ -118,7 +125,7 @@ export function SellScreen() {
       <Button
         title="List a food item"
         icon="plus"
-        disabled={me.suspended}
+        disabled={me.suspended || !activeHostel}
         onPress={() => nav.navigate('EditListing', {})}
       />
       <Copy size={22} bold>

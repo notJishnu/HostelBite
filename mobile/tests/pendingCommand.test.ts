@@ -25,6 +25,13 @@ test('persisted retries retain the original server payload and isolate accounts'
   assert.notEqual(pendingKey('buyer'), pendingKey('seller'));
   assert.equal(readPending(null), null);
 });
+test('staging retry keeps the original request identity after reopening the form', () => {
+  const stage = { type: 'hostelCreate' as const, id: 'original', name: 'Pilot East', code: 'KP-E' };
+  assert.equal(commandIntent(stage), commandIntent({ ...stage, id: 'after-reload' }));
+  assert.notEqual(commandIntent(stage), commandIntent({ ...stage, code: 'KP-W' }));
+  const edit = { ...stage, type: 'hostelEdit' as const };
+  assert.notEqual(commandIntent(edit), commandIntent({ ...edit, id: 'another-hostel' }));
+});
 test('corrupt or expired pending actions fail closed instead of generating a fresh submission', () => {
   assert.throws(() => readPending('{bad'));
   assert.throws(() => readPending('{}'));

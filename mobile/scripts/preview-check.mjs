@@ -16,16 +16,19 @@ const server = createServer(async (req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+page.setDefaultTimeout(10000);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 await mkdir('artifacts', { recursive: true });
 try {
   await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('textbox', { name: 'Your name', exact: true }).fill('Test student');
   await page.getByRole('button', { name: 'Enter the demo', exact: true }).click();
-  await page.getByText('Available in your hostel', { exact: true }).waitFor();
+  const chips = page.getByRole('button', { name: /^Classic salted chips,/ }).first();
+  await chips.waitFor();
   await page.screenshot({ path: 'artifacts/explore-phone.png', fullPage: true });
-  await page.getByRole('button', { name: /^Classic salted chips,/ }).click();
+  await chips.click();
   await page.getByRole('button', { name: 'Add to bag', exact: true }).click();
   await page.getByRole('button', { name: 'View bag (1)', exact: true }).click();
   await page.getByRole('button', { name: 'Request order', exact: true }).click();
@@ -36,10 +39,12 @@ try {
     await page.reload();
     await page.getByText('Profile', { exact: true }).last().click();
     await page.getByRole('button', { name, exact: true }).click();
+    await page.getByText('Profile', { exact: true }).last().click();
   }
-  async function openOrder(selling) {
+  async function openOrder(selling, historical = false) {
     await page.getByText('Orders', { exact: true }).last().click();
     await page.getByRole('button', { name: selling ? 'Selling' : 'Buying', exact: true }).click();
+    if (historical) await page.getByRole('button', { name: 'All orders', exact: true }).click();
     await page.getByText('1 × Classic salted chips', { exact: true }).click();
   }
   await switchAccount('Aarav');
@@ -52,16 +57,46 @@ try {
   await page.getByRole('button', { name: 'Payment received · complete order', exact: true }).click();
   await expect(page.getByText('Picked up', { exact: true }).last()).toBeVisible();
   await switchAccount('Test student');
-  await openOrder(false);
+  await openOrder(false, true);
   await page.getByRole('button', { name: '5 stars', exact: true }).click();
   await page.getByRole('textbox', { name: 'Written review (optional)', exact: true }).fill('Quick pickup!');
   await page.getByRole('button', { name: 'Submit review', exact: true }).click();
-  await expect(page.getByText('Buyer rating: 5/5 · Quick pickup!', { exact: true })).toBeVisible();
+  await expect(page.getByText('Quick pickup!', { exact: true })).toBeVisible();
+  await expect(page.getByText('5/5', { exact: true })).toBeVisible();
   await switchAccount('Team admin (admin)');
   await page.getByRole('button', { name: 'Open team admin', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Add a hostel', exact: true }).fill('Pilot hostel');
-  await page.getByRole('button', { name: 'Add hostel', exact: true }).click();
-  await expect(page.getByText('Pilot hostel', { exact: true }).last()).toBeVisible();
+  await page.getByRole('button', { name: 'Add a hostel', exact: true }).click();
+  const nameField = page.getByRole('textbox', { name: 'Official hostel name', exact: true });
+  const codeField = page.getByRole('textbox', { name: 'Verified hostel code', exact: true });
+  const hostelCard = (name) => page.getByText(name, { exact: true }).locator('..').filter({
+    has: page.getByRole('button', { name: 'Edit hostel', exact: true }),
+  });
+  await nameField.fill('Pilot hostel');
+  await codeField.fill('KP-PILOT');
+  await page.getByRole('button', { name: 'Stage hostel', exact: true }).click();
+  await expect(hostelCard('Pilot hostel')).toContainText('Staged');
+  await hostelCard('Pilot hostel').getByRole('button', { name: 'Edit hostel' }).click();
+  await nameField.fill('Pilot East');
+  await page.getByRole('button', { name: 'Save hostel details' }).click();
+  await hostelCard('Pilot East').getByRole('button', { name: 'Activate', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm activation' }).click();
+  await expect(hostelCard('Pilot East')).toContainText('Active');
+  await hostelCard('Demo hostel A').getByRole('button', { name: 'Edit hostel' }).click();
+  await codeField.fill('DEMO-A');
+  await page.getByRole('button', { name: 'Save hostel details' }).click();
+  await hostelCard('Demo hostel A').getByRole('button', { name: 'Deactivate', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm deactivation' }).click();
+  await expect(hostelCard('Demo hostel A')).toContainText('Inactive');
+  await switchAccount('Test student');
+  await page.getByText('Explore', { exact: true }).last().click();
+  await expect(page.getByText('Marketplace paused', { exact: true })).toBeVisible();
+  await openOrder(false, true);
+  await expect(page.getByText('Picked up', { exact: true }).last()).toBeVisible();
+  await switchAccount('Team admin (admin)');
+  await page.getByRole('button', { name: 'Open team admin', exact: true }).click();
+  await hostelCard('Demo hostel A').getByRole('button', { name: 'Activate', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm activation' }).click();
+  await expect(hostelCard('Demo hostel A')).toContainText('Active');
   await page.getByRole('button', { name: 'Suspend', exact: true }).nth(1).click();
   await expect(page.getByText('Selling suspended · buying allowed', { exact: true })).toBeVisible();
   await page.screenshot({ path: 'artifacts/admin-phone.png', fullPage: true });
@@ -75,7 +110,7 @@ try {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.screenshot({ path: 'artifacts/explore-wide.png', fullPage: true });
   expect(errors).toEqual([]);
-  console.log('PASS: onboarding, persistent order, chat, acceptance, pickup, review, admin hostel creation/suspension, and responsive light/dark preview.');
+  console.log('PASS: onboarding, purchase and review, hostel staging/editing/activation/deactivation, order history during a pause, seller suspension, and responsive preview.');
 } catch (error) {
   console.log(await page.locator('body').innerText());
   await page.screenshot({ path: 'artifacts/failure.png', fullPage: true });

@@ -10,7 +10,8 @@ export interface PendingCommand {
 // and request key until the server has definitively answered that submission.
 export function commandIntent(command: Command): string {
   const value = { ...command } as Record<string, unknown>;
-  if (['request', 'message', 'report', 'hostel'].includes(command.type)) delete value.id;
+  if (['request', 'message', 'report', 'hostel', 'hostelCreate'].includes(command.type))
+    delete value.id;
   return JSON.stringify(value);
 }
 export function pendingKey(userId: string): string {

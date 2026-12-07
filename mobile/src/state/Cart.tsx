@@ -13,13 +13,16 @@ export function CartProvider({ children }: React.PropsWithChildren) {
   const [notices, setNotices] = useState<string[]>([]);
   const { state } = useStore();
   const me = useMe();
+  const activeHostel = state.hostels.some((h) => h.id === me.hostelId && h.active);
   useEffect(() => {
     setItems([]);
     setNotices([]);
-  }, [me.id, me.hostelId]);
+  }, [me.id, me.hostelId, activeHostel]);
   function change(id: string, delta: number) {
+    if (delta > 0 && !activeHostel) return 'New orders are paused for your hostel.';
     const listing = state.listings.find((l) => l.id === id);
     if (!listing) return 'This item is unavailable.';
+    if (listing.hostelId !== me.hostelId) return 'This item is unavailable in your hostel.';
     const sellerId = items.length
       ? state.listings.find((l) => l.id === items[0].listingId)?.sellerId
       : null;
@@ -36,10 +39,11 @@ export function CartProvider({ children }: React.PropsWithChildren) {
   return (
     <Context.Provider
       value={{
-        items,
+        items: activeHostel ? items : [],
         change,
         notices,
         prepareRepeat: (next, warnings) => {
+          if (!activeHostel) return 'New orders are paused for your hostel.';
           if (items.length)
             return 'Your bag already has items. Place that order or empty the bag before repeating an order.';
           setItems(next);

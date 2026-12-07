@@ -5,6 +5,8 @@ export interface Hostel {
   id: string;
   name: string;
   active: boolean;
+  staged?: boolean;
+  code?: string | null;
 }
 export interface Person {
   id: string;
@@ -195,6 +197,8 @@ export type Command =
     }
   | { type: 'suspend'; sellerId: string; suspended: boolean }
   | { type: 'hostel'; id: string; name: string }
+  | { type: 'hostelCreate' | 'hostelEdit'; id: string; name: string; code: string }
+  | { type: 'hostelStatus'; id: string; active: boolean }
   | { type: 'resolve'; reportId: string };
 
 /** Single-device reference implementation. Production must execute these invariants on the server. */
@@ -206,6 +210,17 @@ export function transact(
 ): Marketplace {
   const state = clone(expireOrders(input, now));
   const actor = person(state, actorId);
+  if (
+    command.type === 'request' ||
+    command.type === 'listing' ||
+    (command.type === 'availability' && command.open) ||
+    (command.type === 'favorite' && command.saved)
+  ) {
+    requireThat(
+      state.hostels.some((h) => h.id === actor.hostelId && h.active),
+      'New marketplace activity is paused for your hostel.',
+    );
+  }
   switch (command.type) {
     case 'favorite': {
       const item = state.listings.find((l) => l.id === command.listingId);
@@ -448,7 +463,9 @@ export function transact(
         'Enter a room number (up to 30 characters).',
       );
       requireThat(
-        state.hostels.some((h) => h.id === command.hostelId && h.active),
+        state.hostels.some(
+          (h) => h.id === command.hostelId && (h.active || h.id === actor.hostelId),
+        ),
         'Choose an available hostel.',
       );
       requireThat(payments.includes(command.payment), 'Choose an accepted payment method.');
@@ -603,6 +620,47 @@ export function transact(
       );
       state.hostels.push({ id: command.id, name: command.name.trim(), active: true });
       break;
+    case 'hostelCreate':
+    case 'hostelEdit': {
+      requireThat(actor.admin, 'Administrator access is required.');
+      const name = command.name.trim();
+      const code = command.code.trim().toUpperCase();
+      requireThat(
+        name.length >= 2 && name.length <= 60,
+        'Enter the official hostel name (2 to 60 characters).',
+      );
+      requireThat(
+        /^[A-Z0-9][A-Z0-9-]{1,29}$/.test(code),
+        'Enter a hostel code (2 to 30 letters, numbers or hyphens).',
+      );
+      requireThat(
+        !state.hostels.some(
+          (h) =>
+            h.id !== command.id && (h.name.toLowerCase() === name.toLowerCase() || h.code === code),
+        ),
+        'That hostel already exists.',
+      );
+      const existing = state.hostels.find((h) => h.id === command.id);
+      if (command.type === 'hostelCreate') {
+        requireThat(!existing, 'That hostel already exists.');
+        state.hostels.push({ id: command.id, name, code, active: false, staged: true });
+      } else {
+        requireThat(existing, 'Hostel not found.');
+        Object.assign(existing, { name, code });
+      }
+      break;
+    }
+    case 'hostelStatus': {
+      requireThat(actor.admin, 'Administrator access is required.');
+      const hostel = state.hostels.find((h) => h.id === command.id);
+      requireThat(hostel, 'Hostel not found.');
+      requireThat(
+        !command.active || Boolean(hostel.code),
+        'Save the verified hostel code before activation.',
+      );
+      Object.assign(hostel, { active: command.active, staged: false });
+      break;
+    }
     case 'resolve': {
       requireThat(actor.admin, 'Administrator access is required.');
       const report = state.reports.find((r) => r.id === command.reportId);

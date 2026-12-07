@@ -51,6 +51,16 @@ export function ExploreScreen() {
   });
   useEffect(() => setLimit(20), [search, category, sort, budget, upi]);
   const { width, fontScale } = useWindowDimensions();
+  if (!state.hostels.some((h) => h.id === me.hostelId && h.active))
+    return (
+      <Page>
+        <Empty
+          title="Marketplace paused"
+          text="New orders are paused in your hostel. You can still manage existing orders from Orders."
+        />
+        <Button title="Refresh" kind="outline" onPress={refresh} />
+      </Page>
+    );
   const singleColumn = width < 360 || fontScale > 1.3;
   const listings = state.listings
     .filter((l) => {
@@ -303,12 +313,13 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [reporting, setReporting] = useState(false);
+  const activeHostel = state.hostels.some((h) => h.id === me.hostelId && h.active);
   const item = state.listings.find(
     (l) => l.id === route.params.listingId && l.hostelId === me.hostelId,
   );
   const [detailLoading, setDetailLoading] = useState(false);
   useEffect(() => {
-    if (!loadDetail) return;
+    if (!loadDetail || !activeHostel) return;
     let cancelled = false;
     setDetailLoading(true);
     void loadDetail('listings', route.params.listingId)
@@ -321,7 +332,13 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
     return () => {
       cancelled = true;
     };
-  }, [Boolean(item), loadDetail, route.params.listingId, state.serverNow]);
+  }, [Boolean(item), activeHostel, loadDetail, route.params.listingId, state.serverNow]);
+  if (!activeHostel)
+    return (
+      <Page>
+        <Empty title="Marketplace paused" text="New orders are paused in your hostel." />
+      </Page>
+    );
   if (!item)
     return (
       <Page>
@@ -482,8 +499,15 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
 export function CartScreen() {
   const cart = useCart();
   const { state, run } = useStore();
+  const me = useMe();
   const nav = useNavigation<Nav>();
   const [error, setError] = useState('');
+  if (!state.hostels.some((h) => h.id === me.hostelId && h.active))
+    return (
+      <Page>
+        <Empty title="Marketplace paused" text="New orders are paused in your hostel." />
+      </Page>
+    );
   const products = cart.items.map((i) => ({
     ...i,
     listing: state.listings.find((l) => l.id === i.listingId)!,

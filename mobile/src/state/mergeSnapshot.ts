@@ -8,9 +8,10 @@ export function mergeSnapshot(previous: Marketplace, incoming: Marketplace): Mar
   if (!me || previous.currentUserId !== incoming.currentUserId || oldMe?.hostelId !== me.hostelId)
     return incoming;
   const people = new Set(incoming.people.map((p) => p.id));
+  const activeHostel = incoming.hostels.some((h) => h.id === me.hostelId && h.active);
   const listings = new Map(
     previous.listings
-      .filter((l) => l.hostelId === me.hostelId && people.has(l.sellerId))
+      .filter((l) => activeHostel && l.hostelId === me.hostelId && people.has(l.sellerId))
       .map((l) => [l.id, l]),
   );
   const orders = new Map(
