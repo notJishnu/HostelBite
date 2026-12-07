@@ -98,6 +98,7 @@ export function NotificationBridge({
       const target = notificationTarget(pending.data, store.state);
       if (target.screen === 'Order') navigation.navigate('Order', target.params);
       else if (target.screen === 'Product') navigation.navigate('Product', target.params);
+      else if (target.screen === 'Announcement') navigation.navigate('Announcement', target.params);
       else navigation.navigate('Inbox');
     }
     setPending(null);

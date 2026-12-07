@@ -87,6 +87,12 @@ try {
   await hostelCard('Demo hostel A').getByRole('button', { name: 'Deactivate', exact: true }).click();
   await page.getByRole('button', { name: 'Confirm deactivation' }).click();
   await expect(hostelCard('Demo hostel A')).toContainText('Inactive');
+  await switchAccount('Aarav');
+  await page.getByText('Sell', { exact: true }).last().click();
+  await expect(page.getByRole('button', { name: 'List a food item' })).toBeDisabled();
+  for (const edit of await page.getByRole('button', { name: 'Edit', exact: true }).all()) {
+    await expect(edit).toBeDisabled();
+  }
   await switchAccount('Test student');
   await page.getByText('Explore', { exact: true }).last().click();
   await expect(page.getByText('Marketplace paused', { exact: true })).toBeVisible();

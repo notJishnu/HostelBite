@@ -78,3 +78,23 @@ test('malformed payloads and arbitrary links cannot become navigation targets', 
   state.onboarded = false;
   assert.deepEqual(notificationTarget({ orderId: 'order-1' }, state), { screen: 'Inbox' });
 });
+
+test('announcement pushes require a valid identifier and the signed-in recipient', () => {
+  const state = fixture();
+  const announcementId = 'e3647ab7-8c7c-4711-aceb-5b7727930a81';
+  assert.deepEqual(
+    notificationTarget({ announcementId, recipientUserId: state.currentUserId }, state),
+    {
+      screen: 'Announcement',
+      params: { announcementId },
+    },
+  );
+  assert.deepEqual(notificationTarget({ announcementId }, state), { screen: 'Inbox' });
+  assert.deepEqual(notificationTarget({ announcementId, recipientUserId: 'other' }, state), {
+    screen: 'Inbox',
+  });
+  assert.deepEqual(
+    notificationTarget({ announcementId: 'junk', recipientUserId: state.currentUserId }, state),
+    { screen: 'Inbox' },
+  );
+});

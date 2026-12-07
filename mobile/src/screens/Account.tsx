@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Linking, Switch, View } from 'react-native';
 import { Button, Copy, Field, Heading, Notice, Page, common } from '../ui/components';
 import { useStore } from '../state/Store';
@@ -6,11 +6,32 @@ import { backend } from '../services/backend';
 import { registerNotifications } from '../services/notifications';
 import { PrivacyContent } from './Auth';
 import { supportEmail } from '../config';
+import { announcementPreference } from '../services/announcements';
 export function AccountScreen() {
   const { state, run, signOut, mode } = useStore();
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [announcements, setAnnouncements] = useState<boolean | null>(null);
+  const [announcementError, setAnnouncementError] = useState('');
+  const [announcementBusy, setAnnouncementBusy] = useState(false);
+  const [announcementRetry, setAnnouncementRetry] = useState(0);
+  useEffect(() => {
+    if (mode !== 'live') return;
+    let current = true;
+    setAnnouncementError('');
+    void announcementPreference().then(
+      (value) => {
+        if (current) setAnnouncements(value);
+      },
+      () => {
+        if (current) setAnnouncementError('Could not load announcement alerts.');
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [mode, state.currentUserId, announcementRetry]);
   const preferences = state.preferences ?? {
     orderAlerts: true,
     chatAlerts: true,
@@ -47,6 +68,37 @@ export function AccountScreen() {
           />
         </View>
       ))}
+      {mode === 'live' && (
+        <>
+          <View style={common.between}>
+            <Copy style={{ flex: 1 }}>Hostel announcements</Copy>
+            <Switch
+              accessibilityLabel="Hostel announcement push alerts"
+              value={announcements ?? false}
+              disabled={announcements === null || announcementBusy}
+              onValueChange={async (enabled) => {
+                setAnnouncementBusy(true);
+                setAnnouncementError('');
+                try {
+                  setAnnouncements(await announcementPreference(enabled));
+                } catch {
+                  setAnnouncementError('Could not save announcement alerts. Try again.');
+                } finally {
+                  setAnnouncementBusy(false);
+                }
+              }}
+            />
+          </View>
+          {announcementError && <Notice text={announcementError} error />}
+          {announcementError && announcements === null && (
+            <Button
+              title="Retry announcement alerts"
+              kind="outline"
+              onPress={() => setAnnouncementRetry((n) => n + 1)}
+            />
+          )}
+        </>
+      )}
       {mode === 'live' && (
         <Button
           title="Enable notifications on this phone"
