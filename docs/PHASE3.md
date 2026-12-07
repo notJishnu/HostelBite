@@ -51,4 +51,4 @@ Migration `202612050017_recommendations.sql` applied successfully to `emjhjgcxdt
 - Confirm authenticated recommendation rendering against live inventory and error/retry recovery.
 - Build the next Expo preview APK and install it, then repeat sign-in retention, push navigation and offline recovery checks. Do not overwrite the known-good downloadable APK until the replacement has passed release checks.
 
-Phase 3 is not yet declared release-complete.
+Phase 3 is not yet declared release-complete..
