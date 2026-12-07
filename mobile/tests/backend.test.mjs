@@ -137,6 +137,297 @@ before(async () => {
       'utf8',
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL('../../supabase/migrations/202612070019_hostel_announcements.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+});
+
+const manageAnnouncement = (who, id, action, revision = null, draft = {}, confirmation = null) =>
+  as(
+    who,
+    async () =>
+      (
+        await db.query(
+          'select public.hb_manage_announcement_v1($1,$2,$3,$4,$5,$6,$7,$8,$9) as value',
+          [
+            id,
+            action,
+            revision,
+            draft.title ?? null,
+            draft.body ?? null,
+            draft.expiry ?? null,
+            draft.scope ?? null,
+            draft.hostels ?? null,
+            confirmation,
+          ],
+        )
+      ).rows[0].value,
+  );
+const announcementList = (who, adminView = false) =>
+  as(
+    who,
+    async () =>
+      (await db.query('select public.hb_announcements_v1($1) as value', [adminView])).rows[0].value,
+  );
+const announcementDetail = (who, id) =>
+  as(
+    who,
+    async () =>
+      (await db.query('select public.hb_announcement_v1($1) as value', [id])).rows[0].value,
+  );
+const draftAnnouncement = () => ({
+  title: 'Water maintenance',
+  body: 'The hostel water supply is paused.',
+  expiry: new Date(Date.now() + 86400000).toISOString(),
+  scope: 'hostels',
+  hostels: ['a'],
+});
+
+test('announcement drafts, editing, audience, read state, expiry and audit are enforced by the database', async () => {
+  await db.exec('begin');
+  try {
+    const id = randomUUID();
+    const draft = draftAnnouncement();
+    await command(other, {
+      type: 'profile',
+      name: 'Other',
+      room: '201',
+      hostelId: 'b',
+      payment: 'UPI',
+    });
+    await deniedInTransaction(buyer, 'select public.hb_announcements_v1(true)');
+    await deniedInTransaction(buyer, 'select public.hb_enqueue_announcement_push_v1()');
+    await deniedInTransaction(buyer, 'select * from private.announcements');
+    await deniedInTransaction(buyer, 'select public.hb_manage_announcement_v1($1,$2)', [
+      id,
+      'publish',
+    ]);
+    await deniedInTransaction(
+      buyer,
+      'select public.hb_manage_announcement_v1($1,$2,null,$3,$4,$5,$6,$7)',
+      [id, 'save', draft.title, draft.body, draft.expiry, 'hostels', ['a']],
+    );
+    await deniedInTransaction(
+      admin,
+      'select public.hb_manage_announcement_v1($1,$2,null,$3,$4,$5,$6,$7)',
+      [id, 'save', draft.title, draft.body, draft.expiry, 'hostels', ['unknown']],
+    );
+    const created = await manageAnnouncement(admin, id, 'save', null, draft);
+    assert.equal(created.creatorId, admin);
+    assert.equal(created.status, 'draft');
+    assert.deepEqual((await announcementList(buyer)).items, []);
+    const edited = await manageAnnouncement(admin, id, 'save', created.revision, {
+      ...draft,
+      title: 'Water restored at 6',
+    });
+    const published = await manageAnnouncement(admin, id, 'publish', edited.revision);
+    assert.equal(published.status, 'published');
+    await deniedInTransaction(
+      admin,
+      'select public.hb_manage_announcement_v1($1,$2,$3,$4,$5,$6,$7,$8)',
+      [id, 'save', published.revision, draft.title, draft.body, draft.expiry, 'hostels', ['b']],
+    );
+    const revised = await manageAnnouncement(admin, id, 'save', published.revision, {
+      ...draft,
+      title: 'Water restored at 7',
+    });
+    await deniedInTransaction(admin, 'select public.hb_manage_announcement_v1($1,$2,$3)', [
+      id,
+      'unpublish',
+      edited.revision,
+    ]);
+    const live = (await announcementList(buyer)).items[0];
+    assert.equal(live.title, 'Water restored at 7');
+    assert.equal(live.read, false);
+    assert.equal(live.creatorId, undefined);
+    assert.equal(live.revision, undefined);
+    assert.deepEqual((await announcementList(other)).items, []);
+    assert.equal(await announcementDetail(other, id), null);
+    assert.equal((await announcementDetail(buyer, id)).read, true);
+    assert.equal((await announcementList(buyer)).items[0].read, true);
+    assert.equal((await announcementList(seller)).items[0].read, false);
+    const stopped = await manageAnnouncement(admin, id, 'unpublish', revised.revision);
+    assert.equal(await announcementDetail(buyer, id), null);
+    const multi = await manageAnnouncement(admin, id, 'save', stopped.revision, {
+      ...draft,
+      hostels: ['a', 'b'],
+    });
+    const shared = await manageAnnouncement(admin, id, 'publish', multi.revision);
+    assert.equal((await announcementDetail(other, id)).id, id);
+    await db.query(
+      "update private.announcements set expires_at=now()-interval '1 minute' where id=$1",
+      [id],
+    );
+    assert.deepEqual((await announcementList(buyer)).items, []);
+    assert.equal((await announcementList(admin, true)).items[0].status, 'expired');
+    assert.equal(
+      (await manageAnnouncement(admin, id, 'archive', shared.revision)).status,
+      'archived',
+    );
+    await deniedInTransaction(admin, 'select public.hb_manage_announcement_v1($1,$2,$3)', [
+      id,
+      'publish',
+      shared.revision + 1,
+    ]);
+    const audit = await db.query(
+      'select action from private.audit_events where target=$1 order by id',
+      [id],
+    );
+    assert.deepEqual(
+      audit.rows.map((x) => x.action),
+      [
+        'announcement_save',
+        'announcement_save',
+        'announcement_publish',
+        'announcement_save',
+        'announcement_unpublish',
+        'announcement_save',
+        'announcement_publish',
+        'announcement_archive',
+      ],
+    );
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
+test('campus publishing requires an explicit grant and exact confirmation on the server', async () => {
+  await db.exec('begin');
+  try {
+    const id = randomUUID(),
+      draft = { ...draftAnnouncement(), scope: 'campus', hostels: [] };
+    await deniedInTransaction(
+      admin,
+      'select public.hb_manage_announcement_v1($1,$2,null,$3,$4,$5,$6,$7)',
+      [id, 'save', draft.title, draft.body, draft.expiry, draft.scope, draft.hostels],
+    );
+    assert.equal((await announcementList(admin, true)).canPublishCampus, false);
+    await db.query('insert into private.announcement_campus_publishers values($1)', [admin]);
+    const created = await manageAnnouncement(admin, id, 'save', null, draft);
+    await deniedInTransaction(admin, 'select public.hb_manage_announcement_v1($1,$2,$3)', [
+      id,
+      'publish',
+      created.revision,
+    ]);
+    await db.query('delete from private.announcement_campus_publishers where user_id=$1', [admin]);
+    await deniedInTransaction(
+      admin,
+      'select public.hb_manage_announcement_v1($1,$2,$3,confirmation=>$4)',
+      [id, 'publish', created.revision, 'PUBLISH CAMPUS-WIDE'],
+    );
+    await db.query('insert into private.announcement_campus_publishers values($1)', [admin]);
+    await command(other, {
+      type: 'profile',
+      name: 'Other',
+      room: '201',
+      hostelId: 'b',
+      payment: 'UPI',
+    });
+    await manageAnnouncement(admin, id, 'publish', created.revision, {}, 'PUBLISH CAMPUS-WIDE');
+    assert.equal((await announcementList(other)).items[0].id, id);
+    await db.exec("insert into private.hostels(id,name) values('future','Future hostel')");
+    await command(other, {
+      type: 'profile',
+      name: 'Other',
+      room: '201',
+      hostelId: 'future',
+      payment: 'UPI',
+    });
+    assert.equal(await announcementDetail(other, id), null);
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
+test('announcement pushes deduplicate, respect preferences and retry only while eligible', async () => {
+  await db.exec('begin');
+  try {
+    const draft = draftAnnouncement(),
+      id = randomUUID();
+    const created = await manageAnnouncement(admin, id, 'save', null, draft);
+    const published = await manageAnnouncement(admin, id, 'publish', created.revision);
+    await db.query('insert into private.device_tokens(token,user_id) values($1,$2),($3,$4)', [
+      'ann-buyer',
+      buyer,
+      'ann-seller',
+      seller,
+    ]);
+    const preference = (who, enabled) =>
+      as(
+        who,
+        async () =>
+          (await db.query('select public.hb_announcement_preferences_v1($1) as enabled', [enabled]))
+            .rows[0].enabled,
+      );
+    const enqueue = async () =>
+      (await db.query('select public.hb_enqueue_announcement_push_v1() as count')).rows[0].count;
+    const claim = async () =>
+      (await db.query('select public.hb_claim_push(50) as jobs')).rows[0].jobs.filter(
+        (x) => x.category === 'announcement',
+      );
+    const preflight = async (job) =>
+      (
+        await db.query('select public.hb_announcement_push_preflight_v1($1) as items', [
+          JSON.stringify([{ id: job.id, lease: job.lease }]),
+        ])
+      ).rows[0].items;
+    assert.equal(await preference(buyer, null), false);
+    assert.equal(await enqueue(), 0);
+    assert.equal(await preference(buyer, true), true);
+    await announcementDetail(buyer, id); // A prior read marker still permits one opted-in push.
+    assert.equal(await enqueue(), 1);
+    assert.equal(await enqueue(), 0);
+    const [job] = await claim();
+    assert.equal(job.userId, buyer);
+    assert.ok((await preflight(job))[job.id] > 0);
+    await preference(buyer, false);
+    assert.deepEqual(await preflight(job), {});
+    await preference(buyer, true);
+    const appSnapshot = await as(buyer, () => db.query('select public.hb_snapshot_v2() as s'));
+    assert.ok(!appSnapshot.rows[0].s.notifications.some((n) => n.data?.announcementId === id));
+    await db.query('select public.hb_finish_push($1,$2,null,$3)', [
+      job.id,
+      job.lease,
+      'Temporary error',
+    ]);
+    assert.deepEqual(await claim(), []);
+    await db.query(
+      "update private.push_queue set available_at=now()-interval '1 second' where id=$1",
+      [job.id],
+    );
+    await preference(buyer, false);
+    assert.deepEqual(await claim(), []);
+    await preference(buyer, true);
+    const [retry] = await claim();
+    assert.equal(retry.id, job.id);
+    assert.notEqual(retry.lease, job.lease);
+    assert.deepEqual(await preflight(job), {});
+    const unpublished = await manageAnnouncement(admin, id, 'unpublish', published.revision);
+    assert.deepEqual(await preflight(retry), {});
+    assert.deepEqual(await claim(), []);
+    await db.query(
+      "update private.push_queue set lease_until=now()-interval '1 second' where id=$1",
+      [retry.id],
+    );
+    assert.equal(await enqueue(), 0);
+    await manageAnnouncement(admin, id, 'publish', unpublished.revision);
+    assert.equal(await enqueue(), 0);
+    assert.equal((await announcementList(buyer)).items[0].id, id);
+    await preference(seller, true);
+    assert.equal(await enqueue(), 1);
+    const [expiring] = await claim();
+    await db.query(
+      "update private.announcements set expires_at=now()-interval '1 second' where id=$1",
+      [id],
+    );
+    assert.deepEqual(await preflight(expiring), {});
+    assert.equal(await enqueue(), 0);
+  } finally {
+    await db.exec('rollback');
+  }
 });
 
 test('admins stage, verify, rename and activate hostels without duplicate directory records', async () => {

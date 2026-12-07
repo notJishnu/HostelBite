@@ -4,6 +4,9 @@ export type RootRoutes = {
   Reports: undefined;
   Account: undefined;
   Inbox: undefined;
+  Announcements: undefined;
+  Announcement: { announcementId: string };
+  AdminAnnouncements: undefined;
   Main: undefined;
   Product: { listingId: string };
   Cart: undefined;

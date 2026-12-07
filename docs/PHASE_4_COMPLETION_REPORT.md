@@ -1,6 +1,6 @@
 # HostelBite Phase 4 progress and acceptance
 
-7 December 2026 · Phase 4.1 implemented locally on `sayan`. Phase 4 acceptance is open. See [the repository audit](PHASE_4_AUDIT.md) for the implementation order and baseline.
+7 December 2026 · Phase 4.1 and Phase 4.2 implemented on `sayan`. Phase 4 acceptance is open. See [the repository audit](PHASE_4_AUDIT.md) for the implementation order and baseline.
 
 ## 4.1 Multi-hostel management
 
@@ -32,4 +32,32 @@ The follow-up review adds seller control guards and regression coverage only. Mi
 
 - Apply only migration 018 after confirming the hosted schema and the ledger state for 001–017. Deploy the database change before distributing a client with the new controls. Production Supabase, app distribution, and Android user data were untouched during this slice.
 - Check the lifecycle on an isolated hosted environment with accounts in two hostels. Verify a live realtime pause, current authorized photo lookup, order/chat access, and reactivation. Previously issued signed photo URLs continue to follow their original expiry. Already-sent push messages cannot be recalled, and existing listing push jobs do not yet have a separate lifecycle cancellation mechanism. The app routes taps for paused listings to the inbox.
-- Announcements, analytics, campus moderation, peak-load testing, support, the restore drill, and the revenue evaluation remain open. This slice includes no hosted load or Android-device acceptance results.
+- Hosted load and Android-device acceptance remain open.
+
+## 4.2 Hostel announcements
+
+- Team Admin can create and edit drafts, publish, unpublish, archive and set a local expiry date. Team Admin shows drafts, active announcements, expired announcements and archives. Published content and expiry can be edited while active. Changing a published audience requires unpublishing first. Server revisions reject stale updates, and the existing audit table records management actions.
+- Students open announcements from Inbox. The service uses current hostel membership and only returns active, published announcements aimed at that hostel. Opening the detail marks it read for that student. Drafts, internal identifiers such as creator, and archive history stay within authorized management views. Account exposes a separate, opt-in push preference. Account deletion clears personal announcement activity.
+- Campus publishing has no default grant. A database owner can explicitly add a verified existing administrator to `private.announcement_campus_publishers` under the team's access process. Publish also requires the exact phrase `PUBLISH CAMPUS-WIDE`. No campus authorization was granted during development. The audience captures active hostels at publish time and is rechecked against current membership and activity on reads and notification delivery.
+- Push reuses the current minute worker, notification table, per-device queue, leases, retry delays and receipts. A durable announcement/user marker prevents duplicate fan-out on worker retries, edits or republication. Immediately before sending, the worker rechecks publication, expiry, preference, hostel, device ownership and lease, and sends the expiry to Expo. The generic push contains no announcement text or title from the author. Order and chat notifications continue if announcement fan-out or preflight fails.
+
+| Area | Changes |
+| --- | --- |
+| Database | `202612070019_hostel_announcements.sql` adds private announcement, audience, read/delivery-marker and capability tables, and an opt-in profile preference. Existing snapshot, push and marketplace API signatures are retained. |
+| App | `mobile/App.tsx`, `mobile/src/screens/{Announcements,Inbox,Account,Profile}.tsx`, `mobile/src/services/announcements.ts`, `mobile/src/navigation/NotificationBridge.tsx`, `mobile/src/navigation/{types,notificationTarget}.ts` |
+| Worker | `supabase/functions/push-dispatch/index.ts` |
+| Tests | `mobile/tests/backend.test.mjs`, `mobile/tests/notificationTarget.test.ts` |
+| Student/admin RPCs | `hb_announcements_v1`, `hb_announcement_v1`, `hb_announcement_preferences_v1`, `hb_manage_announcement_v1` |
+| Service-only RPCs | `hb_enqueue_announcement_push_v1`, `hb_announcement_push_preflight_v1`. Existing `hb_claim_push` now skips ineligible announcement jobs. |
+
+### Verification
+
+- TypeScript and all 60 automated tests passed. New database tests cover draft and published edits, stale updates, admin and campus grants, single/multiple-hostel visibility, cross-hostel denial, read state, expiry, archive and audit history. Push tests cover default opt-out, opting out after a lease, deduplication, retry delay, invalidation on unpublish or expiry, and transport rows staying out of the ordinary inbox. Notification navigation tests reject malformed IDs and mismatched recipients.
+- Android and web exports passed. The isolated browser smoke test passed for the existing marketplace and hostel management flows. Hosted announcement UI acceptance is pending.
+- A local worker check with mocked Supabase and Expo verified final eligibility filtering, provider expiry, correct ticket-to-job mapping, continued order sends during announcement RPC failures, and leaving timed-out leases to retry. No real device was sent a push during testing.
+
+### Rollout limits
+
+- Deploy migration 019 after verifying migration 018 and the hosted ledger. Redeploy `push-dispatch` with the existing secrets and schedule. Complete a hosted two-hostel check and a real Android push test before enabling campus operations. Production deployment and campus grants were outside this implementation.
+- Expo delivery remains at least once when a worker times out after remote acceptance. A bounded interval also remains between preflight and submission to Expo. A push already accepted by the provider cannot be recalled. In all cases, opening the link rechecks current eligibility on the server. Local tests do not establish campus-wide throughput or native delivery timing.
+- Analytics, campus moderation, peak-load testing, support, restore drills and revenue evaluation remain open and require separate approval.
