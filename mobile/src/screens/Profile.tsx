@@ -345,6 +345,13 @@ export function AdminScreen() {
   return (
     <Page>
       <Heading title="Team admin" subtitle="Hostels, selling access, and student reports." />
+      {mode === 'live' && (
+        <Button
+          title="Manage announcements"
+          kind="outline"
+          onPress={() => nav.navigate('AdminAnnouncements')}
+        />
+      )}
       <Button title="Open moderation queue" icon="shield" onPress={() => nav.navigate('Reports')} />
       {mode === 'live' && (
         <View style={{ gap: 12 }}>

@@ -76,7 +76,7 @@ export function SellScreen() {
         <Copy size={14} muted>
           {activeHostel
             ? 'Close your shop manually when you’re away. Existing orders still need your attention.'
-            : 'You can close your shop and continue handling existing orders.'}
+            : 'Listing changes are paused. You can still close your shop, reduce stock and handle existing orders.'}
         </Copy>
       </View>
       {me.suspended && (
@@ -157,6 +157,7 @@ export function SellScreen() {
             <Button
               title="Edit"
               kind="outline"
+              disabled={!activeHostel}
               onPress={() => nav.navigate('EditListing', { listingId: item.id })}
             />
             <Button
@@ -191,6 +192,7 @@ export function SellScreen() {
 export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'EditListing'> }) {
   const { state, run } = useStore();
   const me = useMe();
+  const activeHostel = state.hostels.some((h) => h.id === me.hostelId && h.active);
   const nav = useNavigation<NativeStackNavigationProp<RootRoutes>>();
   const existing = state.listings.find(
     (l) => l.id === route.params.listingId && l.sellerId === me.id,
@@ -277,6 +279,7 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
         title={existing ? 'Edit your listing' : 'Something good to share?'}
         subtitle="Sealed food. Fair prices. Just a room away."
       />
+      {!activeHostel && <Notice text="Listing changes are paused in your hostel." />}
       {Boolean(photo) && (
         <FoodPhoto
           item={{
@@ -299,7 +302,7 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
         icon="camera"
         kind="outline"
         onPress={choosePhoto}
-        disabled={picking}
+        disabled={picking || !activeHostel}
       />
       <View style={{ gap: 6 }}>
         <Copy bold size={14}>
@@ -365,7 +368,11 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
         />
       </View>
       {error ? <Notice error text={error} /> : null}
-      <Button title={existing ? 'Save listing' : 'Publish listing'} onPress={submit} />
+      <Button
+        title={existing ? 'Save listing' : 'Publish listing'}
+        disabled={!activeHostel}
+        onPress={submit}
+      />
     </Page>
   );
 }

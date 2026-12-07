@@ -19,6 +19,11 @@ export function InboxScreen() {
         subtitle="Order updates, messages, and food from sellers you follow."
       />
       <Button title="Refresh inbox" kind="outline" onPress={refresh} />
+      <Button
+        title="Hostel announcements"
+        kind="soft"
+        onPress={() => nav.navigate('Announcements')}
+      />
       {notes.length > 0 && (
         <Button
           title="Mark all as read"

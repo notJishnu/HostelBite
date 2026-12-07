@@ -57,7 +57,7 @@ Each row is an independent change with its own review and tests. Start with a mi
 | 7. Revenue evaluation | Direct seller payment. | Write `docs/PHASE_4_REVENUE_EVALUATION.md` comparing subscriptions, labeled promotion, and platform fees. Payment collection and spending require separate approval. |
 | 8. Acceptance | Existing TypeScript, Node, PGlite, browser and Android verification paths. | Run the regression suite and negative authorization cases per slice. Record native, hosted concurrency, and restore evidence and limitations in `docs/PHASE_4_COMPLETION_REPORT.md` before expanding the pilot. |
 
-## Security, migration, and capacity risks
+## Security, migration, and capacity risks at baseline
 
 - **Inactive hostels lack consistent enforcement.** Onboarding and recommendations check `hostels.active`. The main listing pages/details and core order creation rely on matching membership and listing availability without consistently checking activity. Check snapshot, direct detail, saved food, photos, realtime, push, and both versions of the command path before enabling deactivation. Reject stale bag submissions at checkout even when the UI still shows cached inventory.
 - **Staff scope and campus data.** Admin snapshots can include broad profile, order, review, and report data. Some arrays still grow with activity. Moderator and support endpoints should return only the fields and hostels needed for their role. New admin screens should use bounded queries. Preserve participant-only chat and opt-in contact sharing.
@@ -70,4 +70,17 @@ Each row is an independent change with its own review and tests. Start with a mi
 
 - `npm run typecheck` passed on Node 24.13.0.
 - `npm run test:all` passed all 50 tests. The local suite covers same-hostel denial, separate chat/report visibility, idempotency, stock conflicts, expiry, push leases, account closure, and bounded responses. PGlite uses simulated Auth and Storage and does not measure hosted connection pressure, cron delivery, or real Android behavior.
-- This audit used the checked-out source and existing release evidence. No production schema, users, notifications, or device state were changed. The attached brief requires approval before major implementation. The first proposed implementation is the hostel lifecycle slice above.
+- This baseline used the checked-out source and existing release evidence. No production schema, users, notifications, or device state were changed.
+
+## Approved Phase 4.1 implementation
+
+- The hostel lifecycle is implemented locally on `sayan`. Migration 018 adds staged records, verified campus codes, admin-only editing and status changes, and audit events. Existing hostel IDs, members, orders, and chat records are retained.
+- The server applies the active-hostel rule to the legacy and current purchasing paths and marketplace reads. The app applies it to discovery, seller listing controls, and the bag. Previously placed orders continue under their original participant, deadline, price, pickup, and stock rules.
+- TypeScript, 56 automated tests, and the browser demo passed for this slice. The [implementation report](PHASE_4_COMPLETION_REPORT.md) lists the changed files, API behavior, regression evidence, and remaining rollout checks. Phase 4.1 was reviewed and approved for progression to announcements.
+
+## Phase 4.2 notification audit and implementation
+
+- Before implementation, `private.notify` stored ordinary inbox messages and queued per-device pushes. The scheduled `push-dispatch` Edge Function used `hb_claim_push`, `hb_finish_push`, and the receipt RPCs to lease jobs, back off on failures, and reject tokens reassigned to a different account. Existing preferences distinguished order, chat and listing alerts. There was no announcement entity, audience membership rule, or publication check at dispatch.
+- Announcements now use private records and the authenticated Supabase RPC boundary. A student must have an active hostel in the explicit audience at the time of the read. Hostel-targeted drafts can select multiple active hostels. Campus publication requires a separate database-admin grant plus typed confirmation, and captures the active hostel set at publication. Former, staged, and inactive hostels receive no access through that set while inactive.
+- The existing scheduled worker now queues generic announcement notifications for opted-in recipients in bounded batches and rechecks their eligibility before sending. Lifecycle and preference updates are independent of provider delivery. Existing order, chat and listing jobs continue through the same queue and retry rules.
+- The [implementation report](PHASE_4_COMPLETION_REPORT.md) records the migration, screens, APIs, verification and deployment limits. Analytics and other Phase 4 modules remain outside this slice.

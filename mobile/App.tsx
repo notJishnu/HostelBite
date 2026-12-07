@@ -26,6 +26,11 @@ import type { RootRoutes } from './src/navigation/types';
 import { AuthScreen } from './src/screens/Auth';
 import { AccountScreen } from './src/screens/Account';
 import { InboxScreen } from './src/screens/Inbox';
+import {
+  AdminAnnouncementsScreen,
+  AnnouncementScreen,
+  AnnouncementsScreen,
+} from './src/screens/Announcements';
 import { NotificationBridge } from './src/navigation/NotificationBridge';
 import { RecoveryBoundary } from './src/ui/RecoveryBoundary';
 import { ReportsScreen, SavedScreen, SellerScreen } from './src/screens/Trust';
@@ -179,6 +184,21 @@ function Application() {
                 name="Inbox"
                 component={InboxScreen}
                 options={{ title: 'Notifications' }}
+              />
+              <Stack.Screen
+                name="Announcements"
+                component={AnnouncementsScreen}
+                options={{ title: 'Hostel announcements' }}
+              />
+              <Stack.Screen
+                name="Announcement"
+                component={AnnouncementScreen}
+                options={{ title: 'Announcement' }}
+              />
+              <Stack.Screen
+                name="AdminAnnouncements"
+                component={AdminAnnouncementsScreen}
+                options={{ title: 'Manage announcements' }}
               />
               <Stack.Screen
                 name="Product"
