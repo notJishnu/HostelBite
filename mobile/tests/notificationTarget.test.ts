@@ -53,6 +53,10 @@ test('listing notifications require a currently published item in the students h
     screen: 'Product',
     params: { listingId: 'chips' },
   });
+  const hostel = state.hostels.find((h) => h.id === 'demo-a')!;
+  hostel.active = false;
+  assert.deepEqual(notificationTarget({ listingId: 'chips' }, state), { screen: 'Inbox' });
+  hostel.active = true;
   state.listings.find((l) => l.id === 'chips')!.published = false;
   assert.deepEqual(notificationTarget({ listingId: 'chips' }, state), { screen: 'Inbox' });
   state.listings.find((l) => l.id === 'chips')!.published = true;

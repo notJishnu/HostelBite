@@ -29,3 +29,26 @@ test('account or hostel changes discard cached pages; missing active orders are 
   incoming.people.find((p) => p.id === incoming.currentUserId)!.hostelId = 'elsewhere';
   assert.equal(mergeSnapshot(old, incoming).listings.length, 0);
 });
+
+test('a paused hostel discards old listing pages but retains participant order history', () => {
+  const now = Date.now();
+  let old = transact(
+    seed(),
+    'student',
+    {
+      type: 'request',
+      id: 'historic',
+      items: [{ listingId: 'chips', quantity: 1 }],
+    },
+    now,
+  );
+  old = transact(old, 'aarav', { type: 'accept', orderId: 'historic' }, now);
+  old = transact(old, 'aarav', { type: 'complete', orderId: 'historic' }, now);
+  const incoming = structuredClone(old);
+  incoming.hostels.find((h) => h.id === 'demo-a')!.active = false;
+  incoming.listings = [];
+  incoming.orders = [];
+  const merged = mergeSnapshot(old, incoming);
+  assert.deepEqual(merged.listings, []);
+  assert.equal(merged.orders.find((o) => o.id === 'historic')?.status, 'completed');
+});

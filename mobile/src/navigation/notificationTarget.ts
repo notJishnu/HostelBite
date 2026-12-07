@@ -22,7 +22,11 @@ export function notificationTarget(data: unknown, state: Marketplace): Notificat
   }
   if (typeof listingId === 'string' && listingId.length <= 200) {
     const listing = state.listings.find((l) => l.id === listingId);
-    if (listing?.published && listing.hostelId === me.hostelId)
+    if (
+      listing?.published &&
+      listing.hostelId === me.hostelId &&
+      state.hostels.some((h) => h.id === me.hostelId && h.active)
+    )
       return { screen: 'Product', params: { listingId } };
   }
   return inbox;

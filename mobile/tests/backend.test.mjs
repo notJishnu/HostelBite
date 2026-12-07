@@ -130,6 +130,173 @@ before(async () => {
     true,
   );
   await command(seller, { type: 'availability', open: true });
+  // Apply Phase 4 over existing profiles, hostel records and sellable inventory.
+  await db.exec(
+    await readFile(
+      new URL('../../supabase/migrations/202612070018_hostel_lifecycle.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+});
+
+test('admins stage, verify, rename and activate hostels without duplicate directory records', async () => {
+  await db.exec('begin');
+  try {
+    const create = { type: 'hostelCreate', id: 'pilot-c', name: ' KIIT Pilot C ', code: ' kp-c ' };
+    assert.equal((await command(buyer, create)).ok, false);
+    const created = await command(admin, create);
+    assert.equal(created.ok, true, created.error);
+    const legacyAdd = { type: 'hostel', id: 'legacy-add', name: 'Unstaged hostel' };
+    assert.equal((await command(admin, legacyAdd)).ok, false);
+    assert.equal((await command(admin, { ...create, id: 'bad-code', code: 'KP C' })).ok, false);
+    assert.deepEqual(
+      created.state.hostels.find((h) => h.id === 'pilot-c'),
+      {
+        id: 'pilot-c',
+        name: 'KIIT Pilot C',
+        active: false,
+        staged: true,
+        code: 'KP-C',
+      },
+    );
+    const studentDirectory = await as(buyer, () =>
+      db.query('select public.hb_snapshot_v2() as result'),
+    );
+    assert.equal(
+      studentDirectory.rows[0].result.hostels.some((h) => h.id === 'pilot-c'),
+      false,
+    );
+    const profile = {
+      type: 'profile',
+      name: 'Buyer',
+      hostelId: 'pilot-c',
+      room: '101',
+      payment: 'UPI',
+    };
+    assert.equal((await command(buyer, profile)).ok, false);
+    assert.equal(
+      (await command(admin, { ...create, id: 'duplicate-code', name: 'Different' })).ok,
+      false,
+    );
+    assert.equal(
+      (
+        await command(admin, {
+          ...create,
+          id: 'duplicate-name',
+          name: 'kiit pilot c',
+          code: 'KP-D',
+        })
+      ).ok,
+      false,
+    );
+    const edit = { type: 'hostelEdit', id: 'pilot-c', name: 'KIIT Pilot East', code: 'KP-E' };
+    assert.equal((await command(buyer, edit)).ok, false);
+    assert.equal((await command(admin, edit)).ok, true);
+    const activate = { type: 'hostelStatus', id: 'pilot-c', active: true };
+    assert.equal((await command(buyer, activate)).ok, false);
+    assert.equal((await command(admin, activate)).ok, true);
+    const joined = await command(buyer, profile);
+    assert.equal(joined.ok, true, joined.error);
+    assert.deepEqual(
+      joined.state.hostels.find((h) => h.id === 'pilot-c'),
+      {
+        id: 'pilot-c',
+        name: 'KIIT Pilot East',
+        active: true,
+      },
+    );
+    const history = await db.query(
+      "select action from private.audit_events where target='pilot-c' order by id",
+    );
+    assert.deepEqual(
+      history.rows.map(({ action }) => action),
+      ['stage_hostel', 'edit_hostel', 'activate_hostel'],
+    );
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
+test('deactivation blocks new marketplace activity but preserves existing orders and chat', async () => {
+  await db.exec('begin');
+  try {
+    assert.equal((await command(buyer, order('existing-before-pause', 1))).ok, true);
+    assert.equal((await command(admin, { type: 'hostelStatus', id: 'a', active: true })).ok, false);
+    assert.equal(
+      (await command(admin, { type: 'hostelEdit', id: 'a', name: 'Hostel A', code: 'KP-A' })).ok,
+      true,
+    );
+    const paused = await command(admin, { type: 'hostelStatus', id: 'a', active: false });
+    assert.equal(paused.ok, true, paused.error);
+    const profile = await command(buyer, {
+      type: 'profile',
+      name: 'Buyer',
+      hostelId: 'a',
+      room: '105',
+      payment: 'UPI',
+      sharePhone: false,
+    });
+    assert.equal(profile.ok, true, profile.error);
+    await as(buyer, async () => {
+      const {
+        rows: [row],
+      } = await db.query(
+        `select public.hb_snapshot_v2() as snapshot,
+        public.hb_snapshot() as legacy, public.hb_page_v1('listings') as page1,
+        public.hb_page_v2('listings') as page2, public.hb_detail_v1('listings','test-chips') as detail,
+        public.hb_retention_food_v1(null,true) as saved, public.hb_recommendations_v1() as suggestions,
+        public.hb_can_read_photo($1) as photo, public.hb_detail_v1('orders','existing-before-pause') as existing`,
+        [`${seller}/photo.jpg`],
+      );
+      for (const rows of [
+        row.snapshot.listings,
+        row.legacy.listings,
+        row.page1.items,
+        row.page2.items,
+        row.saved.items,
+        row.suggestions,
+      ])
+        assert.deepEqual(rows, []);
+      assert.equal(row.photo, false);
+      assert.equal(row.detail, null);
+      assert.equal(row.existing.hostelId, 'a');
+      assert.equal(row.snapshot.hostels.find((h) => h.id === 'a').active, false);
+    });
+    await deniedInTransaction(buyer, 'select public.hb_seller_trust_v1($1)', [seller]);
+    assert.equal((await command(buyer, order('blocked-after-pause', 1))).ok, false);
+    assert.equal((await command(buyer, { type: 'favorite', listingId: 'test-chips' })).ok, false);
+    const legacy = await as(buyer, () =>
+      db.query('select public.hb_command($1,$2) as result', [
+        JSON.stringify(order('legacy-after-pause', 1)),
+        randomUUID(),
+      ]),
+    );
+    assert.equal(legacy.rows[0].result.ok, false);
+    assert.equal((await command(seller, { type: 'availability', open: true })).ok, false);
+    assert.equal(
+      (await command(seller, { type: 'accept', orderId: 'existing-before-pause' })).ok,
+      true,
+    );
+    assert.equal(
+      (
+        await command(buyer, {
+          type: 'message',
+          orderId: 'existing-before-pause',
+          id: 'pause-chat',
+          text: 'On my way',
+        })
+      ).ok,
+      true,
+    );
+    assert.equal(
+      (await command(seller, { type: 'complete', orderId: 'existing-before-pause' })).ok,
+      true,
+    );
+    assert.equal((await command(admin, { type: 'hostelStatus', id: 'a', active: true })).ok, true);
+    assert.equal((await command(buyer, order('available-again', 1))).ok, true);
+  } finally {
+    await db.exec('rollback');
+  }
 });
 
 test('recommendations rank across inventory pages, isolate buyer signals and fail closed', async () => {

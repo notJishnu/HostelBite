@@ -4,10 +4,11 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootRoutes } from '../navigation/types';
 import { activeOrder, payments, person, type Command, type Payment } from '../domain/marketplace';
-import { uid, useMe, useStore } from '../state/Store';
+import { useMe, useStore } from '../state/Store';
 import { Button, Chip, Copy, Empty, Field, Heading, Notice, Page, common } from '../ui/components';
 import { usePalette } from '../ui/theme';
 import { backend } from '../services/backend';
+import { HostelDirectory } from './HostelDirectory';
 
 function ProfileForm({ onboarding = false }: { onboarding?: boolean }) {
   const { state, run, mode } = useStore();
@@ -56,11 +57,11 @@ function ProfileForm({ onboarding = false }: { onboarding?: boolean }) {
           <Copy bold>Your hostel</Copy>
           <View style={common.wrap}>
             {state.hostels
-              .filter((h) => h.active)
+              .filter((h) => h.active || (!onboarding && h.id === me.hostelId))
               .map((h) => (
                 <Chip
                   key={h.id}
-                  title={h.name}
+                  title={h.active ? h.name : `${h.name} (paused)`}
                   selected={h.id === hostelId}
                   onPress={async () => {
                     setHostelId(h.id);
@@ -158,10 +159,8 @@ function ProfileForm({ onboarding = false }: { onboarding?: boolean }) {
   );
 }
 export function WelcomeScreen() {
-  const { state, run, mode, refresh, signOut } = useStore();
+  const { state, mode, refresh, signOut } = useStore();
   const me = useMe();
-  const [hostel, setHostel] = useState('');
-  const [error, setError] = useState('');
   return (
     <Page>
       <View style={{ paddingTop: 16, gap: 12 }}>
@@ -178,7 +177,7 @@ export function WelcomeScreen() {
       ) : (
         <Notice text="Choose the hostel you live in. Your room number will be visible when you sell. Hostel membership is self-declared." />
       )}
-      {mode === 'live' && !state.hostels.length && (
+      {mode === 'live' && !state.hostels.some((h) => h.active) && (
         <>
           <Notice
             text={
@@ -187,19 +186,7 @@ export function WelcomeScreen() {
                 : 'Your team is preparing the hostel directory. Refresh in a moment.'
             }
           />
-          {me.admin && (
-            <>
-              <Field label="First hostel name" value={hostel} onChangeText={setHostel} />
-              <Button
-                title="Add first hostel"
-                onPress={async () => {
-                  const result = await run({ type: 'hostel', id: uid(), name: hostel });
-                  setError(result.ok ? '' : result.error);
-                }}
-              />
-              {error ? <Notice error text={error} /> : null}
-            </>
-          )}
+          {me.admin && <HostelDirectory />}
           <Button title="Refresh hostels" kind="outline" onPress={refresh} />
         </>
       )}
@@ -325,7 +312,6 @@ export function AdminScreen() {
   const me = useMe();
   const c = usePalette();
   const nav = useNavigation<NativeStackNavigationProp<RootRoutes>>();
-  const [hostel, setHostel] = useState('');
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
@@ -445,26 +431,7 @@ export function AdminScreen() {
       )}
       {error ? <Notice error text={error} /> : null}
       {feedback ? <Notice text={feedback} /> : null}
-      <Copy size={22} bold>
-        Hostel directory
-      </Copy>
-      {state.hostels.map((h) => (
-        <Copy key={h.id}>{h.name}</Copy>
-      ))}
-      <Field
-        label="Add a hostel"
-        value={hostel}
-        onChangeText={setHostel}
-        placeholder="Use the hostel’s official name"
-        maxLength={60}
-      />
-      <Button
-        title="Add hostel"
-        kind="outline"
-        onPress={async () => {
-          if (await perform({ type: 'hostel', id: uid(), name: hostel })) setHostel('');
-        }}
-      />
+      <HostelDirectory />
       <Copy size={22} bold>
         Selling access
       </Copy>

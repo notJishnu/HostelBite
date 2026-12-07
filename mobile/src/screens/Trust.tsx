@@ -175,6 +175,7 @@ export function SellerScreen({ route }: { route: RouteProp<RootRoutes, 'Seller'>
   const { state, mode, run } = useStore();
   const me = useMe();
   const c = usePalette();
+  const activeHostel = state.hostels.some((h) => h.id === me.hostelId && h.active);
   const seller = state.people.find(
     (p) => p.id === route.params.sellerId && p.hostelId === me.hostelId,
   );
@@ -187,7 +188,7 @@ export function SellerScreen({ route }: { route: RouteProp<RootRoutes, 'Seller'>
     let cancelled = false;
     setTrust(null);
     setError('');
-    if (mode === 'demo') return;
+    if (mode === 'demo' || !activeHostel) return;
     void Promise.resolve(backend!.rpc('hb_seller_trust_v1', { seller_id: route.params.sellerId }))
       .then(({ data, error }) => {
         if (cancelled) return;
@@ -200,7 +201,16 @@ export function SellerScreen({ route }: { route: RouteProp<RootRoutes, 'Seller'>
     return () => {
       cancelled = true;
     };
-  }, [me.id, me.hostelId, route.params.sellerId, state.serverNow, retry, mode]);
+  }, [activeHostel, me.id, me.hostelId, route.params.sellerId, state.serverNow, retry, mode]);
+  if (!activeHostel)
+    return (
+      <Page>
+        <Empty
+          title="Marketplace paused"
+          text="Seller profiles will return when your hostel reopens."
+        />
+      </Page>
+    );
   if (!seller)
     return (
       <Page>
@@ -326,6 +336,15 @@ export function SavedScreen() {
   const me = useMe();
   const nav = useNavigation<NativeStackNavigationProp<RootRoutes>>();
   const [tab, setTab] = useState<'Food' | 'Sellers'>('Food');
+  if (!state.hostels.some((h) => h.id === me.hostelId && h.active))
+    return (
+      <Page>
+        <Empty
+          title="Marketplace paused"
+          text="Your saved items will return when your hostel reopens."
+        />
+      </Page>
+    );
   const sellers = state.people.filter(
     (p) => p.hostelId === me.hostelId && state.follows.includes(`${me.id}:${p.id}`),
   );

@@ -8,6 +8,43 @@ const request = (id = 'o1', quantity = 2) => ({
   id,
   items: [{ listingId: 'chips', quantity }],
 });
+
+test('demo hostel lifecycle stages new entries and pauses only new orders', () => {
+  const staged = transact(
+    seed(),
+    'admin',
+    {
+      type: 'hostelCreate',
+      id: 'pilot',
+      name: 'Campus East',
+      code: ' kp-e ',
+    },
+    now,
+  );
+  assert.deepEqual(
+    staged.hostels.find((h) => h.id === 'pilot'),
+    {
+      id: 'pilot',
+      name: 'Campus East',
+      code: 'KP-E',
+      active: false,
+      staged: true,
+    },
+  );
+  const activate = { type: 'hostelStatus' as const, id: 'pilot', active: true };
+  assert.throws(() => transact(staged, 'student', activate, now), /admin/i);
+  assert.equal(
+    transact(staged, 'admin', activate, now).hostels.find((h) => h.id === 'pilot')?.active,
+    true,
+  );
+  const ordered = transact(staged, 'student', request(), now);
+  const paused = transact(ordered, 'admin', { ...activate, id: 'demo-a', active: false }, now);
+  assert.throws(() => transact(paused, 'student', request('blocked'), now), /paused/);
+  assert.equal(
+    transact(paused, 'aarav', { type: 'accept', orderId: 'o1' }, now).orders[0].status,
+    'accepted',
+  );
+});
 test('request leaves stock available; acceptance reserves; seller completes once', () => {
   const initial = seed();
   let state = transact(initial, 'student', request(), now);
