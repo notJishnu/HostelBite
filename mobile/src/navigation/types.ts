@@ -7,6 +7,7 @@ export type RootRoutes = {
   Announcements: undefined;
   Announcement: { announcementId: string };
   AdminAnnouncements: undefined;
+  AdminAnalytics: undefined;
   Main: undefined;
   Product: { listingId: string };
   Cart: undefined;

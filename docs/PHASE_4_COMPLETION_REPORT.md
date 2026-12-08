@@ -1,6 +1,6 @@
 # HostelBite Phase 4 progress and acceptance
 
-7 December 2026 · Phase 4.1 and Phase 4.2 implemented on `sayan`. Phase 4 acceptance is open. See [the repository audit](PHASE_4_AUDIT.md) for the implementation order and baseline.
+8 December 2026 · Phase 4.1, 4.2 and 4.3 are implemented locally on `sayan`. Phase 4 acceptance is open. See [the repository audit](PHASE_4_AUDIT.md) for the implementation order and baseline.
 
 ## 4.1 Multi-hostel management
 
@@ -60,4 +60,10 @@ The follow-up review adds seller control guards and regression coverage only. Mi
 
 - Deploy migration 019 after verifying migration 018 and the hosted ledger. Redeploy `push-dispatch` with the existing secrets and schedule. Complete a hosted two-hostel check and a real Android push test before enabling campus operations. Production deployment and campus grants were outside this implementation.
 - Expo delivery remains at least once when a worker times out after remote acceptance. A bounded interval also remains between preflight and submission to Expo. A push already accepted by the provider cannot be recalled. In all cases, opening the link rechecks current eligibility on the server. Local tests do not establish campus-wide throughput or native delivery timing.
-- Analytics, campus moderation, peak-load testing, support, restore drills and revenue evaluation remain open and require separate approval.
+- Campus moderation, peak-load testing, support, restore drills and revenue evaluation remain open and require separate approval.
+
+## 4.3 Admin analytics
+
+- Team Admin now links to marketplace analytics with Kolkata date filters, hostel selection, KPI cards, daily trend charts and paged hostel comparisons. Support demand is unavailable until support tickets exist.
+- Migration 020 captures future pickup timestamps, records report hostel scope, and aggregates activity through two admin-only Supabase RPCs. It preserves original order hostels, excludes validation orders, and masks nonzero hostel counts below five.
+- All 63 automated tests passed, including the 24,000-order local SQL trial and marketplace/announcement regressions. See the [analytics report](PHASE_4_ANALYTICS_REPORT.md) for checks, measurements, deployment prerequisites, and historical coverage limits. Hosted and native acceptance remain open.

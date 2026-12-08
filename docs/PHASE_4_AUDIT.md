@@ -84,3 +84,8 @@ Each row is an independent change with its own review and tests. Start with a mi
 - Announcements now use private records and the authenticated Supabase RPC boundary. A student must have an active hostel in the explicit audience at the time of the read. Hostel-targeted drafts can select multiple active hostels. Campus publication requires a separate database-admin grant plus typed confirmation, and captures the active hostel set at publication. Former, staged, and inactive hostels receive no access through that set while inactive.
 - The existing scheduled worker now queues generic announcement notifications for opted-in recipients in bounded batches and rechecks their eligibility before sending. Lifecycle and preference updates are independent of provider delivery. Existing order, chat and listing jobs continue through the same queue and retry rules.
 - The [implementation report](PHASE_4_COMPLETION_REPORT.md) records the migration, screens, APIs, verification and deployment limits. Analytics and other Phase 4 modules remain outside this slice....
+
+## Phase 4.3 analytics
+
+- The [approved analytics audit](PHASE_4_ANALYTICS_AUDIT.md) defines source records, Kolkata time boundaries, historical gaps, and the admin authorization boundary.
+- Migration 020 captures pickup times prospectively and snapshots report hostel scope. Team Admin reads PostgreSQL aggregates through two new admin-only RPCs. Hostel views mask nonzero counts below five. See the [analytics report](PHASE_4_ANALYTICS_REPORT.md) for local verification and performance evidence.

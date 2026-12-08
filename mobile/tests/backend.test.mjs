@@ -143,6 +143,196 @@ before(async () => {
       'utf8',
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL('../../supabase/migrations/202612080020_admin_analytics.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+});
+
+test('analytics uses Kolkata dates, original hostel, exact completion history and protected counts', async () => {
+  const sql = 'select public.hb_admin_analytics_v1($1,$2,$3,$4) as value';
+  await db.exec('begin');
+  try {
+    await db.exec(`
+      insert into private.orders(id,buyer_id,seller_id,hostel_id,room,payment,status,created_at,accepted_at,deadline,validation_only)
+      select 'analytics-'||n,'${buyer}','${seller}','b','101','UPI','completed',
+             '2025-01-01 18:30Z','2025-01-01 18:32Z','2025-01-01 19:02Z',n=6
+      from generate_series(1,6) n;
+      insert into private.orders(id,buyer_id,seller_id,hostel_id,room,payment,status,created_at,deadline)
+      values
+        ('analytics-edge','${buyer}','${seller}','a','101','UPI','expired','2025-01-01 18:29Z','2025-01-01 18:44Z'),
+        ('analytics-next','${buyer}','${seller}','b','101','UPI','cancelled','2025-01-02 18:30Z','2025-01-02 19:00Z');
+    `);
+    const overview = async (hostel = null) =>
+      as(
+        admin,
+        async () =>
+          (await db.query(sql, ['custom', '2025-01-02', '2025-01-02', hostel])).rows[0].value,
+      );
+    const campus = await overview();
+    assert.equal(campus.trends.length, 1);
+    assert.equal(campus.trends[0].day, '2025-01-02');
+    assert.equal(campus.totals.requests, 5);
+    assert.equal(campus.totals.accepted, 5);
+    assert.equal(campus.totals.expired, 1);
+    assert.equal(campus.totals.completed, null);
+    assert.equal((await overview('b')).totals.requests, 5);
+    assert.equal((await overview('a')).totals.expired, null);
+    const empty = await as(
+      admin,
+      async () => (await db.query(sql, ['custom', '2025-01-04', '2025-01-04', null])).rows[0].value,
+    );
+    assert.equal(empty.totals.requests, 0);
+    assert.equal(empty.trends[0].expired, 0);
+    assert.equal(empty.totals.support, null);
+    await deniedInTransaction(buyer, sql, ['today', null, null, null]);
+    await deniedInTransaction(admin, sql, ['custom', '2025-01-03', '2025-01-02', null]);
+    await deniedInTransaction(admin, sql, ['custom', '2024-01-01', '2025-01-02', null]);
+    await deniedInTransaction(admin, sql, ['7d', null, null, 'missing']);
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
+test('analytics counts future pickup events, prior purchases outside the window, and report scope', async () => {
+  await db.exec('begin');
+  try {
+    const request = 'analytics-pickup';
+    await db.query(
+      `
+      insert into private.orders(id,buyer_id,seller_id,hostel_id,room,payment,status,created_at,accepted_at,deadline)
+      values ('legacy-pickup',$1,$2,'b','101','UPI','completed',now()-interval '5 days',now()-interval '5 days',now()-interval '4 days');
+    `,
+      [buyer, seller],
+    );
+    assert.equal((await command(buyer, order(request))).ok, true);
+    assert.equal((await command(seller, { type: 'accept', orderId: request })).ok, true);
+    assert.equal((await command(seller, { type: 'complete', orderId: request })).ok, true);
+    await db.query(
+      `
+      insert into private.listings(id,seller_id,hostel_id,name,category,price,stock,photo)
+      values ('analytics-extra',$1,'a','Extra','Snacks',200,1,'fixture');
+    `,
+      [seller],
+    );
+    await db.exec(`
+      insert into private.order_lines values ('analytics-pickup','analytics-extra','Extra',200,1);
+      insert into private.reports(id,reporter_id,listing_id,reason,analytics_validation_only)
+      values ('analytics-report','${buyer}','analytics-extra','Real fixture report',false),
+      ('analytics-test-report','${buyer}','analytics-extra','Validation fixture report',true);
+      update private.listings set hostel_id='b' where id='analytics-extra';
+    `);
+    const read = async (hostel = null) =>
+      as(
+        admin,
+        async () =>
+          (
+            await db.query("select public.hb_admin_analytics_v1('today',null,null,$1) as value", [
+              hostel,
+            ])
+          ).rows[0].value,
+      );
+    const current = await read();
+    assert.deepEqual(
+      ['requests', 'accepted', 'completed', 'repeated', 'reports'].map(
+        (key) => current.totals[key],
+      ),
+      [1, 1, 1, 1, 1],
+    );
+    assert.equal(current.totals.unassignedReports, 0);
+    assert.equal((await read('a')).totals.reports, null);
+    assert.equal((await read('b')).totals.reports, 0);
+    const query = 'select public.hb_admin_analytics_hostels_v1($1,null,null,$2,$3) as value';
+    const next = async (cursor) =>
+      as(admin, async () => (await db.query(query, ['today', cursor, 1])).rows[0].value);
+    const first = await next(null);
+    const second = await next(first.nextCursor);
+    assert.deepEqual(
+      first.rows.map((row) => row.id),
+      ['a'],
+    );
+    assert.deepEqual(
+      second.rows.map((row) => row.id),
+      ['b'],
+    );
+    assert.equal(second.nextCursor, null);
+    assert.equal(first.rows[0].completed, null);
+    await deniedInTransaction(buyer, query, ['today', null, 1]);
+    await deniedInTransaction(admin, query, ['today', null, 21]);
+    await db.exec('set role anon; savepoint analytics_anon');
+    try {
+      await assert.rejects(
+        db.query("select public.hb_admin_analytics_v1('today')"),
+        /permission denied/,
+      );
+    } finally {
+      await db.exec('rollback to savepoint analytics_anon; reset role');
+    }
+    await db.query('update private.profiles set deleted_at=now() where id=$1', [admin]);
+    await deniedInTransaction(admin, "select public.hb_admin_analytics_v1('today')");
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
+test('analytics aggregates 24,000 orders and returns bounded payloads', async () => {
+  await db.exec('begin');
+  try {
+    await db.exec(`
+      insert into private.hostels(id,name) select 'perf-'||n,'Analytics fixture '||n from generate_series(1,12) n;
+      insert into private.orders(id,buyer_id,seller_id,hostel_id,room,payment,status,created_at,accepted_at,deadline,validation_only)
+      select 'perf-'||n,'${buyer}','${seller}','perf-'||(n%12+1),'101','UPI',
+         case when n%3=0 then 'expired' else 'completed' end,
+         now()-interval '1 day'* (n%365),case when n%3<>0 then now()-interval '1 day'*(n%365) end,
+         now()-interval '1 day'*(n%365)+interval '15 minutes',n%10=0
+      from generate_series(1,24000) n;
+      analyze private.orders;
+    `);
+    const plan = await db.query(`
+      explain (analyze,buffers,format json)
+      select count(*) from private.analytics_order_events(
+        statement_timestamp()-interval '7 days',statement_timestamp(),'perf-1'
+      )
+    `);
+    const execution = plan.rows[0]['QUERY PLAN'][0]['Execution Time'];
+    const queries = [
+      ['campus 90 days', "select public.hb_admin_analytics_v1('90d') as value"],
+      ['hostel 7 days', "select public.hb_admin_analytics_v1('7d',null,null,'perf-1') as value"],
+      ['comparison 10 hostels', "select public.hb_admin_analytics_hostels_v1('30d') as value"],
+    ];
+    await as(admin, async () => {
+      for (const [label, sql] of queries) {
+        const times = [];
+        let output;
+        for (let i = 0; i < 20; i++) {
+          const start = performance.now();
+          output = (await db.query(sql)).rows[0].value;
+          times.push(performance.now() - start);
+        }
+        const cold = times.shift();
+        times.sort((a, b) => a - b);
+        const bytes = Buffer.byteLength(JSON.stringify(output));
+        assert.ok(bytes < 16_000);
+        if (output.trends) {
+          assert.equal(output.trends.length, label.startsWith('campus') ? 90 : 7);
+          assert.ok(output.totals.requests > 0);
+        } else {
+          assert.equal(output.rows.length, 10);
+          assert.ok(output.nextCursor);
+        }
+        console.log(
+          `Analytics local SQL ${label}: first ${cold.toFixed(1)} ms, warm p50 ${times[9].toFixed(1)} ms, p95 ${times[18].toFixed(1)} ms, ${bytes} bytes.`,
+        );
+      }
+    });
+    console.log(
+      `Analytics local EXPLAIN 7-day hostel order-event aggregation: ${execution.toFixed(1)} ms.`,
+    );
+  } finally {
+    await db.exec('rollback');
+  }
 });
 
 const manageAnnouncement = (who, id, action, revision = null, draft = {}, confirmation = null) =>

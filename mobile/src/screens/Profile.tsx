@@ -345,6 +345,12 @@ export function AdminScreen() {
   return (
     <Page>
       <Heading title="Team admin" subtitle="Hostels, selling access, and student reports." />
+      <Button
+        title="Marketplace analytics"
+        icon="bar-chart-2"
+        kind="outline"
+        onPress={() => nav.navigate('AdminAnalytics')}
+      />
       {mode === 'live' && (
         <Button
           title="Manage announcements"

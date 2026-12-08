@@ -25,6 +25,7 @@ import { AdminScreen, ProfileScreen, WelcomeScreen } from './src/screens/Profile
 import type { RootRoutes } from './src/navigation/types';
 import { AuthScreen } from './src/screens/Auth';
 import { AccountScreen } from './src/screens/Account';
+import { AdminAnalyticsScreen } from './src/screens/AdminAnalytics';
 import { InboxScreen } from './src/screens/Inbox';
 import {
   AdminAnnouncementsScreen,
@@ -199,6 +200,11 @@ function Application() {
                 name="AdminAnnouncements"
                 component={AdminAnnouncementsScreen}
                 options={{ title: 'Manage announcements' }}
+              />
+              <Stack.Screen
+                name="AdminAnalytics"
+                component={AdminAnalyticsScreen}
+                options={{ title: 'Marketplace analytics' }}
               />
               <Stack.Screen
                 name="Product"
