@@ -25,6 +25,12 @@ import { AdminScreen, ProfileScreen, WelcomeScreen } from './src/screens/Profile
 import type { RootRoutes } from './src/navigation/types';
 import { AuthScreen } from './src/screens/Auth';
 import { AccountScreen } from './src/screens/Account';
+import { AdminAnalyticsScreen } from './src/screens/AdminAnalytics';
+import {
+  ModerationCaseScreen,
+  ModerationQueueScreen,
+  ModerationRolesScreen,
+} from './src/screens/Moderation';
 import { InboxScreen } from './src/screens/Inbox';
 import {
   AdminAnnouncementsScreen,
@@ -176,6 +182,21 @@ function Application() {
                 options={{ title: 'Reports' }}
               />
               <Stack.Screen
+                name="ModerationQueue"
+                component={ModerationQueueScreen}
+                options={{ title: 'Moderation queue' }}
+              />
+              <Stack.Screen
+                name="ModerationCase"
+                component={ModerationCaseScreen}
+                options={{ title: 'Report details' }}
+              />
+              <Stack.Screen
+                name="ModerationRoles"
+                component={ModerationRolesScreen}
+                options={{ title: 'Moderator access' }}
+              />
+              <Stack.Screen
                 name="Account"
                 component={AccountScreen}
                 options={{ title: 'Account settings' }}
@@ -199,6 +220,11 @@ function Application() {
                 name="AdminAnnouncements"
                 component={AdminAnnouncementsScreen}
                 options={{ title: 'Manage announcements' }}
+              />
+              <Stack.Screen
+                name="AdminAnalytics"
+                component={AdminAnalyticsScreen}
+                options={{ title: 'Marketplace analytics' }}
               />
               <Stack.Screen
                 name="Product"

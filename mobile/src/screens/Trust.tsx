@@ -422,7 +422,7 @@ function ModerationCard({ report: r }: { report: Report }) {
         </Copy>
       ) : null}
       {r.resolution ? <Notice text={`Team response: ${r.resolution}`} /> : null}
-      {me.admin && (
+      {me.admin && mode === 'demo' && (
         <>
           <Copy size={13} muted>
             Reported by {state.people.find((p) => p.id === r.reporterId)?.name ?? 'Student'}
@@ -541,18 +541,19 @@ function ModerationCard({ report: r }: { report: Report }) {
   );
 }
 export function ReportsScreen() {
-  const { state } = useStore();
+  const { state, mode } = useStore();
   const me = useMe();
+  const demoAdmin = me.admin && mode === 'demo';
   const [closed, setClosed] = useState(false);
   const reports = state.reports.filter(
-    (r) => (me.admin || r.reporterId === me.id) && r.resolved === closed,
+    (r) => (demoAdmin || r.reporterId === me.id) && r.resolved === closed,
   );
   return (
     <Page>
       <Heading
-        title={me.admin ? 'Moderation queue' : 'My reports'}
+        title={demoAdmin ? 'Moderation queue' : 'My reports'}
         subtitle={
-          me.admin
+          demoAdmin
             ? 'Review issues, take action and explain the decision.'
             : 'Track reports and read the team’s response.'
         }
@@ -566,7 +567,7 @@ export function ReportsScreen() {
           icon="shield"
           title={closed ? 'No closed reports' : 'No open reports'}
           text={
-            me.admin
+            demoAdmin
               ? 'Reports appear here when students flag food or reviews.'
               : 'Report a listing or review if you notice a problem.'
           }

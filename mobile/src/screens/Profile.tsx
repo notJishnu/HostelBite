@@ -9,6 +9,7 @@ import { Button, Chip, Copy, Empty, Field, Heading, Notice, Page, common } from 
 import { usePalette } from '../ui/theme';
 import { backend } from '../services/backend';
 import { HostelDirectory } from './HostelDirectory';
+import { ModerationEntry } from './Moderation';
 
 function ProfileForm({ onboarding = false }: { onboarding?: boolean }) {
   const { state, run, mode } = useStore();
@@ -232,10 +233,11 @@ export function ProfileScreen() {
         onPress={() => nav.navigate('Seller', { sellerId: me.id })}
       />
       <Button
-        title={me.admin ? 'Open moderation queue' : 'My reports'}
+        title={mode === 'demo' && me.admin ? 'Open moderation queue' : 'My reports'}
         kind="outline"
         onPress={() => nav.navigate('Reports')}
       />
+      <ModerationEntry />
       <Notice text="Changing hostel requires no active orders and unpublishes your old listings. Room changes apply to future orders only." />
       <View style={{ gap: 8 }}>
         <Copy size={22} bold>
@@ -338,13 +340,19 @@ export function AdminScreen() {
       setFeedback(mode === 'demo' ? 'Change saved in the local demo.' : 'Change saved.');
     return result.ok;
   }
-  const reports = state.reports.filter((r) => !r.resolved);
+  const reports = mode === 'demo' ? state.reports.filter((r) => !r.resolved) : [];
   const needsAttention = state.orders.filter(
     (o) => o.status === 'accepted' && person(state, o.sellerId).suspended,
   );
   return (
     <Page>
       <Heading title="Team admin" subtitle="Hostels, selling access, and student reports." />
+      <Button
+        title="Marketplace analytics"
+        icon="bar-chart-2"
+        kind="outline"
+        onPress={() => nav.navigate('AdminAnalytics')}
+      />
       {mode === 'live' && (
         <Button
           title="Manage announcements"
@@ -352,7 +360,15 @@ export function AdminScreen() {
           onPress={() => nav.navigate('AdminAnnouncements')}
         />
       )}
-      <Button title="Open moderation queue" icon="shield" onPress={() => nav.navigate('Reports')} />
+      {mode === 'demo' ? (
+        <Button
+          title="Open moderation queue"
+          icon="shield"
+          onPress={() => nav.navigate('Reports')}
+        />
+      ) : (
+        <ModerationEntry />
+      )}
       {mode === 'live' && (
         <View style={{ gap: 12 }}>
           <Copy size={22} bold>
@@ -484,10 +500,14 @@ export function AdminScreen() {
           ))}
         </>
       )}
-      <Copy size={22} bold>
-        Open reports ({reports.length})
-      </Copy>
-      {!reports.length && <Copy muted>No reports waiting for review.</Copy>}
+      {mode === 'demo' && (
+        <>
+          <Copy size={22} bold>
+            Open reports ({reports.length})
+          </Copy>
+          {!reports.length && <Copy muted>No reports waiting for review.</Copy>}
+        </>
+      )}
       {reports.map((r) => (
         <View
           key={r.id}
