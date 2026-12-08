@@ -149,6 +149,259 @@ before(async () => {
       'utf8',
     ),
   );
+  // Keep a historical decision without a saved response, as allowed before migration 021.
+  await db.exec(`
+    insert into private.reports(id,reporter_id,listing_id,reason,created_at,resolved,status)
+      values ('scope-a','${buyer}','test-chips','Scope test','2025-01-01 00:00Z',true,'resolved');
+    update private.reports set analytics_hostel_id=null where id='scope-a';
+    insert into private.report_events(report_id,actor_id,status,note,created_at)
+      values ('scope-a','${admin}','resolved','Old internal note','2025-01-01 00:00Z');
+  `);
+  await db.exec(
+    await readFile(
+      new URL('../../supabase/migrations/202612080021_campus_moderation.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+});
+
+test('moderation grants limit queue, decisions and notes and revoke immediately', async () => {
+  const grant = 'select public.hb_moderation_grant_v1($1,$2,$3)';
+  const list = 'select public.hb_moderation_queue_v1($1,$2,$3,$4) as data';
+  const detail = 'select public.hb_moderation_detail_v1($1) as data';
+  const mutation = 'select public.hb_moderation_action_v1($1,$2,$3,$4,$5,$6,$7) as data';
+  const read = (who, sql, args) => as(who, async () => (await db.query(sql, args)).rows[0].data);
+  const act = (
+    who,
+    id,
+    action,
+    revision,
+    value = null,
+    reason = null,
+    response = null,
+    key = randomUUID(),
+  ) => read(who, mutation, [id, action, key, revision, value, reason, response]);
+  await db.exec('begin');
+  try {
+    await db.exec(`
+      insert into private.reports(id,reporter_id,listing_id,reason)
+        values ('work-a','${buyer}','test-chips','Scope test');
+      update private.listings set hostel_id='b' where id='test-chips';
+      insert into private.reports(id,reporter_id,listing_id,reason)
+        values ('work-b','${other}','test-chips','Scope test');
+    `);
+    await deniedInTransaction(buyer, list, [{}, 'newest', null, 10]);
+    await as(admin, () => db.query(grant, [other, 'a', true]));
+    const page = await read(other, list, [{ hostelId: 'a' }, 'priority', null, 1]);
+    assert.deepEqual(
+      page.rows.map((row) => row.id),
+      ['work-a'],
+    );
+    await deniedInTransaction(other, detail, ['work-b']);
+    await deniedInTransaction(other, detail, ['scope-a']);
+    await deniedInTransaction(other, grant, [seller, 'a', true]);
+    await deniedInTransaction(other, 'select public.hb_admin_analytics_v1($1)', ['today']);
+    await deniedInTransaction(other, 'delete from private.moderation_events');
+    const capability = await read(other, 'select public.hb_moderation_access_v1() as data', []);
+    assert.deepEqual(
+      capability.hostels.map((row) => row.id),
+      ['a'],
+    );
+    assert.equal(capability.admin, false);
+    const eligible = await read(
+      admin,
+      'select public.hb_moderation_staff_v1($1,$2,$3,$4) as data',
+      ['work-a', 'other', null, 10],
+    );
+    assert.deepEqual(
+      eligible.rows.map((row) => row.id),
+      [other],
+    );
+    assert.equal((await read(other, detail, ['work-a'])).content, null);
+    const oldHistory = await read(
+      admin,
+      'select public.hb_moderation_history_v1($1,$2,$3,$4) as data',
+      ['scope-a', 'activity', null, 10],
+    );
+    assert.equal(oldHistory.rows[0].reason, null);
+    await deniedInTransaction(other, mutation, [
+      'work-a',
+      'assign',
+      randomUUID(),
+      0,
+      other,
+      null,
+      null,
+    ]);
+    await deniedInTransaction(other, mutation, [
+      'work-a',
+      'decision',
+      randomUUID(),
+      0,
+      'resolved',
+      'Bypass',
+      'Public response',
+    ]);
+    await act(admin, 'work-a', 'assign', 0, other);
+    await act(other, 'work-a', 'decision', 1, 'reviewing', 'Investigating');
+    const noteId = randomUUID();
+    await act(other, 'work-a', 'note', 2, 'NEVER PUBLIC', null, null, noteId);
+    await act(other, 'work-a', 'note', 2, 'NEVER PUBLIC', null, null, noteId);
+    await act(other, 'work-a', 'decision', 3, 'escalated', 'Needs team review');
+    await deniedInTransaction(other, mutation, [
+      'work-a',
+      'decision',
+      randomUUID(),
+      4,
+      'resolved',
+      'Try to close',
+      'Public response',
+    ]);
+    await deniedInTransaction(buyer, 'select public.hb_moderation_history_v1($1,$2,$3,$4)', [
+      'work-a',
+      'notes',
+      null,
+      10,
+    ]);
+    const notes = await read(admin, 'select public.hb_moderation_history_v1($1,$2,$3,$4) as data', [
+      'work-a',
+      'notes',
+      null,
+      10,
+    ]);
+    assert.equal(notes.rows.length, 1);
+    assert.equal(notes.rows[0].text, 'NEVER PUBLIC');
+    await as(admin, () => db.query(grant, [other, 'a', false]));
+    await deniedInTransaction(other, detail, ['work-a']);
+    await deniedInTransaction(other, mutation, [
+      'work-a',
+      'note',
+      noteId,
+      2,
+      'NEVER PUBLIC',
+      null,
+      null,
+    ]);
+    await act(admin, 'work-a', 'decision', 4, 'rejected', 'Admin verified', 'Public explanation');
+    const student = await read(buyer, 'select public.hb_snapshot_v2() as data', []);
+    const report = student.reports.find((row) => row.id === 'work-a');
+    assert.equal(report.status, 'dismissed');
+    assert.equal(report.resolution, 'Public explanation');
+    assert.equal(JSON.stringify(student).includes('NEVER PUBLIC'), false);
+    assert.equal(JSON.stringify(student).includes('Admin verified'), false);
+    const legacyStudent = await read(buyer, 'select public.hb_snapshot() as data', []);
+    assert.equal(JSON.stringify(legacyStudent).includes('Old internal note'), false);
+    assert.equal(JSON.stringify(legacyStudent).includes('NEVER PUBLIC'), false);
+    await as(admin, () => db.query(grant, [other, 'a', true]));
+    await db.query('update private.profiles set deleted_at=now() where id=$1', [other]);
+    await deniedInTransaction(other, detail, ['work-a']);
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
+test('moderation pages filtered cases, rejects stale writes, and audits reassignment and legacy commands', async () => {
+  await db.exec('begin');
+  const get = (who, sql, args) => as(who, async () => (await db.query(sql, args)).rows[0].data);
+  const change = 'select public.hb_moderation_action_v1($1,$2,$3,$4,$5,$6,$7) as data';
+  const queue = 'select public.hb_moderation_queue_v1($1,$2,$3,$4) as data';
+  const history = 'select public.hb_moderation_history_v1($1,$2,$3,$4) as data';
+  try {
+    await db.exec(`
+      insert into private.reports(id,reporter_id,listing_id,reason,category,created_at,moderation_priority) values
+        ('page-before','${admin}','test-chips','Previous day','Abusive content','2025-03-02 18:29Z',4),
+        ('page-top','${buyer}','test-chips','This day','Abusive content','2025-03-02 18:30Z',4),
+        ('page-next','${seller}','test-chips','This day','Abusive content','2025-03-03 18:29Z',3),
+        ('page-after','${other}','test-chips','Next day','Abusive content','2025-03-03 18:30Z',4);
+    `);
+    const filters = {
+      hostelId: 'a',
+      category: 'Abusive content',
+      status: 'pending',
+      target: 'listing',
+      startDay: '2025-03-03',
+      endDay: '2025-03-03',
+    };
+    const first = await get(admin, queue, [filters, 'priority', null, 1]);
+    const next = await get(admin, queue, [filters, 'priority', first.nextCursor, 1]);
+    assert.deepEqual(
+      first.rows.map((r) => r.id),
+      ['page-top'],
+    );
+    assert.deepEqual(
+      next.rows.map((r) => r.id),
+      ['page-next'],
+    );
+    assert.equal(next.nextCursor, null);
+    await deniedInTransaction(admin, queue, [filters, 'newest', first.nextCursor, 1]);
+    const write = (who, action, revision, value, why = null, response = null) =>
+      get(who, change, ['page-top', action, randomUUID(), revision, value, why, response]);
+    await as(admin, () =>
+      db.query('select public.hb_moderation_grant_v1($1,$2,$3)', [other, 'a', true]),
+    );
+    await write(admin, 'assign', 0, other);
+    await deniedInTransaction(admin, change, [
+      'page-top',
+      'assign',
+      randomUUID(),
+      0,
+      admin,
+      null,
+      null,
+    ]);
+    await write(admin, 'assign', 1, admin);
+    await deniedInTransaction(other, change, [
+      'page-top',
+      'decision',
+      randomUUID(),
+      2,
+      'reviewing',
+      'Old assignee',
+      null,
+    ]);
+    await deniedInTransaction(admin, change, [
+      'page-top',
+      'decision',
+      randomUUID(),
+      2,
+      'resolved',
+      null,
+      'Response',
+    ]);
+    const oldResult = await get(admin, 'select public.hb_command($1,$2) as data', [
+      {
+        type: 'triageReport',
+        reportId: 'page-top',
+        status: 'resolved',
+        resolution: 'Verified by staff',
+        note: 'Legacy command note',
+      },
+      randomUUID(),
+    ]);
+    assert.equal(oldResult.ok, true);
+    const firstActivity = await get(admin, history, ['page-top', 'activity', null, 1]);
+    assert.equal(firstActivity.rows[0].reason, 'Verified by staff');
+    const rest = await get(admin, history, ['page-top', 'activity', firstActivity.nextCursor, 5]);
+    assert.deepEqual(
+      rest.rows.map((r) => r.kind),
+      ['assign', 'assign'],
+    );
+    const notes = await get(admin, history, ['page-top', 'notes', null, 5]);
+    assert.equal(notes.rows[0].text, 'Legacy command note');
+    const submit = {
+      type: 'report',
+      id: 'duplicate-listing-report',
+      listingId: 'test-chips',
+      reason: 'A duplicate',
+    };
+    assert.equal((await command(other, submit)).ok, false);
+    assert.equal(
+      (await get(other, 'select public.hb_command($1,$2) as data', [submit, randomUUID()])).ok,
+      false,
+    );
+  } finally {
+    await db.exec('rollback');
+  }
 });
 
 test('analytics uses Kolkata dates, original hostel, exact completion history and protected counts', async () => {
@@ -221,7 +474,7 @@ test('analytics counts future pickup events, prior purchases outside the window,
       insert into private.order_lines values ('analytics-pickup','analytics-extra','Extra',200,1);
       insert into private.reports(id,reporter_id,listing_id,reason,analytics_validation_only)
       values ('analytics-report','${buyer}','analytics-extra','Real fixture report',false),
-      ('analytics-test-report','${buyer}','analytics-extra','Validation fixture report',true);
+      ('analytics-test-report','${other}','analytics-extra','Validation fixture report',true);
       update private.listings set hostel_id='b' where id='analytics-extra';
     `);
     const read = async (hostel = null) =>

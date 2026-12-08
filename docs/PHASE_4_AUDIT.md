@@ -89,3 +89,8 @@ Each row is an independent change with its own review and tests. Start with a mi
 
 - The [approved analytics audit](PHASE_4_ANALYTICS_AUDIT.md) defines source records, Kolkata time boundaries, historical gaps, and the admin authorization boundary.
 - Migration 020 captures pickup times prospectively and snapshots report hostel scope. Team Admin reads PostgreSQL aggregates through two new admin-only RPCs. Hostel views mask nonzero counts below five. See the [analytics report](PHASE_4_ANALYTICS_REPORT.md) for local verification and performance evidence.
+
+## Phase 4.4 campus-wide moderation
+
+- The [approved moderation audit](PHASE_4_MODERATION_AUDIT.md) records the legacy report and permission model, the Phase 4.4 role policy, and the historical gaps.
+- Migration 021 adds hostel-scoped moderator grants, report assignments, priorities, escalation, and append-only history. New RPCs return the filtered queue and scoped case data. Team Admin retains campus access. Student reports retain the original payload and status conventions. See the [moderation report](PHASE_4_MODERATION_REPORT.md) for implementation details and local evidence.

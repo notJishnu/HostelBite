@@ -51,7 +51,7 @@
     "export:web": "expo export --platform web",
     "format": "prettier --write App.tsx src tests",
     "test:backend": "node --test tests/backend.test.mjs",
-    "test:all": "node --experimental-strip-types --test tests/marketplace.test.ts tests/pendingCommand.test.ts tests/notificationTarget.test.ts tests/mergeSnapshot.test.ts tests/network.test.ts tests/retention.test.ts tests/recommendations.test.ts tests/backend.test.mjs"
+    "test:all": "node --experimental-strip-types --test tests/marketplace.test.ts tests/pendingCommand.test.ts tests/notificationTarget.test.ts tests/mergeSnapshot.test.ts tests/network.test.ts tests/retention.test.ts tests/recommendations.test.ts tests/moderation.test.ts tests/backend.test.mjs"
   },
   "private": true,
   "type": "module"

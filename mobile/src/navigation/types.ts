@@ -2,6 +2,9 @@ export type RootRoutes = {
   Seller: { sellerId: string };
   Saved: undefined;
   Reports: undefined;
+  ModerationQueue: undefined;
+  ModerationCase: { reportId: string };
+  ModerationRoles: undefined;
   Account: undefined;
   Inbox: undefined;
   Announcements: undefined;
