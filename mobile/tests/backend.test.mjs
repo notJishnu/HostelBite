@@ -163,6 +163,94 @@ before(async () => {
       'utf8',
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL('../../supabase/migrations/202612080022_order_deadline_clock.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+});
+
+test('order decisions and expiry use elapsed wall time inside an older transaction', async () => {
+  for (const action of ['accept', 'complete', 'expire']) {
+    const id = `wall-clock-${action}`;
+    await db.exec('begin');
+    try {
+      assert.equal((await command(buyer, order(id, 1))).ok, true);
+      if (action !== 'accept') {
+        assert.equal((await command(seller, { type: 'accept', orderId: id })).ok, true);
+      }
+      await db.query(
+        "update private.orders set deadline=clock_timestamp()+interval '100 milliseconds' where id=$1",
+        [id],
+      );
+      await db.query('select pg_sleep(0.2)');
+      if (action === 'expire') {
+        assert.equal((await db.query('select public.hb_expire_orders() as n')).rows[0].n, 1);
+      } else {
+        const result = await command(seller, { type: action, orderId: id });
+        assert.equal(
+          result.ok,
+          false,
+          `${action} must reject a deadline crossed after transaction start`,
+        );
+      }
+      const row = (
+        await db.query('select status,accepted_at,completed_at from private.orders where id=$1', [
+          id,
+        ])
+      ).rows[0];
+      assert.equal(row.status, action === 'accept' ? 'expired' : 'cancelled');
+      if (action === 'accept') assert.equal(row.accepted_at, null);
+      assert.equal(row.completed_at, null);
+      assert.equal(
+        (await db.query("select stock from private.listings where id='test-chips'")).rows[0].stock,
+        8,
+      );
+      assert.equal((await db.query('select public.hb_expire_orders() as n')).rows[0].n, 0);
+    } finally {
+      await db.exec('rollback');
+    }
+  }
+});
+
+test('new order windows start at the decision time and acceptance retries do not reserve twice', async () => {
+  await db.exec('begin');
+  try {
+    await db.query('select pg_sleep(0.2)');
+    const beforeRequest = (await db.query('select clock_timestamp() as t')).rows[0].t;
+    assert.equal((await command(buyer, order('wall-clock-window', 1))).ok, true);
+    const requested = (
+      await db.query("select created_at,deadline from private.orders where id='wall-clock-window'")
+    ).rows[0];
+    assert.ok(new Date(requested.created_at) >= new Date(beforeRequest));
+    assert.equal(new Date(requested.deadline) - new Date(requested.created_at), 15 * 60000);
+    await db.query('select pg_sleep(0.2)');
+    const beforeAccept = (await db.query('select clock_timestamp() as t')).rows[0].t;
+    const key = randomUUID();
+    const accept = { type: 'accept', orderId: 'wall-clock-window' };
+    assert.equal((await command(seller, accept, key)).ok, true);
+    const accepted = (
+      await db.query("select accepted_at,deadline from private.orders where id='wall-clock-window'")
+    ).rows[0];
+    assert.ok(new Date(accepted.accepted_at) >= new Date(beforeAccept));
+    assert.equal(new Date(accepted.deadline) - new Date(accepted.accepted_at), 30 * 60000);
+    assert.equal((await command(seller, accept, key)).ok, true);
+    assert.equal(
+      (await db.query("select stock from private.listings where id='test-chips'")).rows[0].stock,
+      7,
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          "select accepted_at,deadline from private.orders where id='wall-clock-window'",
+        )
+      ).rows[0],
+      accepted,
+    );
+  } finally {
+    await db.exec('rollback');
+  }
 });
 
 test('moderation grants limit queue, decisions and notes and revoke immediately', async () => {

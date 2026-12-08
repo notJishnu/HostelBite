@@ -2,6 +2,8 @@
 
 8 December 2026. Run `hb260a`. [Execution, measurements and stage disposition](PHASE_4_LOAD_TEST_RESULTS.md)
 
+Follow-up: [order deadline correction and regression checks](ORDER_DEADLINE_FIX.md) documents migration 022. The results below describe the original pre-fix run; its capacity and recovery stages have not been rerun by the targeted correction.
+
 ## Findings
 
 1. **Request acceptance can cross the deadline while waiting for the marketplace lock.** The independent seller session waited 5,956.6 ms on advisory key `721344901`. The blocker still held the lock 2.10 seconds after the request deadline. The acceptance succeeded and wrote the earlier transaction-start time into `accepted_at`. The stored pickup interval was 30 minutes from that earlier timestamp. The no-blocker control accepted in 59.6 ms HTTP, with the expected pickup interval. This reproduces a correctness failure in the local database. The source uses `now()` in acceptance and expiry checks under the transaction lock, consistent with the recorded timestamp. The focused stage stopped at the first late acceptance and left the fixture unchanged afterward. [Current command wrapper](../supabase/migrations/202612040016_review_submission_state.sql) · [Order acceptance](../supabase/migrations/202612010002_commands.sql)
