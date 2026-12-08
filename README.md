@@ -28,6 +28,8 @@ For live mode, set `EXPO_PUBLIC_APP_MODE` to `live`. Native Google redirects and
 
 ## Verify
 
+Local release hardening, support, membership verification, food information and monitoring changes are tracked in [the hardening report](docs/HARDENING_REPORT.md). Hosted staging, full load acceptance and production backup/alert activation remain pending; see [release operations](docs/RELEASE_OPERATIONS.md).
+
 ```powershell
 cd mobile
 npm run typecheck

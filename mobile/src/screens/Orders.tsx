@@ -231,6 +231,13 @@ export function OrderScreen({ route }: { route: RouteProp<RootRoutes, 'Order'> }
   const submittedReview = state.reviews.find((r) => r.orderId === order.id);
   return (
     <Page>
+      {mode === 'live' && participant && (
+        <Button
+          title="Get help with this order"
+          kind="outline"
+          onPress={() => nav.navigate('Support', { orderId: order.id })}
+        />
+      )}
       <Heading
         title={labels[order.status]}
         subtitle={`Order ${order.id.slice(-6).toUpperCase()} · ${isSeller ? person(state, order.buyerId).name : seller.name}`}

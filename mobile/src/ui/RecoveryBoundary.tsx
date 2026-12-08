@@ -1,4 +1,5 @@
 import React from 'react';
+import { reportRenderCrash } from '../services/crashReporting';
 import { Pressable, Text, View } from 'react-native';
 import { flushDiagnostics, reportDiagnostic } from '../services/diagnostics';
 
@@ -10,7 +11,8 @@ export class RecoveryBoundary extends React.Component<
   static getDerivedStateFromError() {
     return { failed: true };
   }
-  componentDidCatch() {
+  componentDidCatch(error: Error) {
+    reportRenderCrash(error);
     reportDiagnostic('render_failed');
     void flushDiagnostics();
   }

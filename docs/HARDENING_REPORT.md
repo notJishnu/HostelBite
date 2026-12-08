@@ -1,0 +1,29 @@
+# Local hardening report — 8 December 2026
+
+This implements local follow-up to the eight-item release priority list. The owner confirmed there is no separate Supabase project and requested continued local implementation/testing. Nothing here claims a hosted deployment or wider-release acceptance.
+
+| Priority | Local result | Still required |
+| --- | --- | --- |
+| 1. Deadline correctness | Preserved migration 022 and verified its independent-session regressions. Marketplace, order-row and inventory-row lock waits reject late acceptance/pickup. | Verify installed hosted definitions and acceptance after rollout. |
+| 2. Concurrency/recovery | Added eight competing buyers for one unit, concurrent cancellation, three overlapping push claimants, stale lease/backoff checks, and isolated worker failure tests. Found and fixed receipt timeout starvation of new notifications. | Approved pilot/peak arrival rates, HTTP/pool/Realtime measurements, full fault/recovery windows and two-hour endurance. These are not established by regression tests. The earlier load harness is absent from this checkout. |
+| 3. Hosted rollout | Existing read-only anonymous boundary checks passed for both functions and protected RPCs. | Authenticated verification of migrations 018–024, worker versions/schedules, two-hostel acceptance and native behavior. No hosted data/configuration changed. |
+| 4. PR checks/staging | Added workflow for typecheck, tests, PostgreSQL integration, Android/web bundles and isolated browser acceptance. Added staging APK profile with a guard rejecting the existing project or a mismatched staging reference. | Push/run workflow, configure required GitHub check/ruleset, provision separate staging and its build environment. |
+| 5. Backup/restoration | Local logical dump restored records, synthetic Auth relationships and photo metadata into a new database. A separate archive restored synthetic photo bytes with matching SHA-256. | Configure encrypted off-site backups and scheduled execution; prove managed Auth sign-in, Storage access policies and actual product-photo restore in a separate hosted project. |
+| 6. Support | Migration 023 plus order/profile navigation, paged ticket list/history, staff assignment, student/staff replies, escalation, resolution and admin counts/mean resolution time. | Hosted/native acceptance and operational staffing. |
+| 7. Membership/food | Migration 024 adds requested/admin-reviewed membership, reason/audit, automatic revocation on hostel change, and buyer-visible verification status. Structured quantity/unit/date editor and product details reject ordering/accepting food past its recorded date. | Verify memberships against real hostel evidence and fill existing listing information. Membership remains advisory, not a new blanket ordering restriction. Legacy listings without food information remain compatible and are explicitly labelled as missing information. |
+| 8. Monitoring | Added opt-in native Sentry integration, Metro/source-map configuration, an external boundary probe and an incident runbook naming Jishnu as owner. | Configure DSN/build secrets and owner webhook, schedule external checks, test symbolicated native crash capture and alert delivery, and nominate a backup owner. |
+
+## Support contract
+
+`hb_support_v1(action,payload)` authenticates every call. Only the reporter and currently authorized hostel staff can read a ticket; the other order participant does not automatically gain access. Original order hostel determines staff scope after a student moves. Assignment is admin-only and rejects staff without scope. Only the assigned staff member or an admin changes status; escalated cases require admin decisions. Students can respond to their own unresolved tickets. Actions use a revision and retry key; changed retry payloads and stale writes fail. A single open ticket per reporter/order, ten-open-ticket limit, bounded pages and per-minute update limits constrain abuse. Direct private-table access is denied. Account deletion scrubs authored support content.
+
+## Verification evidence
+
+- TypeScript and the regular suite passed before final reporting; the suite now includes support, membership/food, external probe, worker fault and staging guard tests.
+- Full isolated PostgreSQL suite: **8/8 passed** with migrations through 024. After adding the separate photo archive assertion, the focused restore test also passed. Docker containers used `--network none`, no published ports, cached PostgreSQL 17, synthetic users and per-test container cleanup.
+- Worker tests invoke the actual TypeScript worker under a Node/Deno shim, with mocked database/provider APIs and no network. Receipt timeout starvation failed before the fix (500 instead of 200) and passed afterward. Ambiguous sends retain leases; partial tickets and expired announcement filtering preserve job mapping. This does not replace deployed Deno or Expo delivery testing.
+- Android and web exports passed. A 390px local browser fixture passed membership request, support queue, assignment, response and escalation with all backend calls mocked and external HTTP blocked. It exposed a support response draft-clearing race, which was fixed. No real sign-in, ticket or notification was created.
+- `npm audit --omit=dev` reported six moderate advisories in the Expo fingerprint/minimatch and Sentry bundler/glob dependency chains; no high or critical advisories. No forced SDK downgrade or unverified transitive major-version override was applied. Resolve/re-evaluate those build-tool dependencies before release; this is not a clean dependency audit.
+- No aggregate 80% coverage claim is made; this repository's test commands do not establish that threshold.
+
+See [release operations](RELEASE_OPERATIONS.md) for activation steps, backup acceptance and incident response. Existing Phase 4 reports remain historical evidence; this report does not relabel their incomplete load stages as passed.

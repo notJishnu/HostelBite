@@ -1,4 +1,6 @@
 import React from 'react';
+import { MembershipScreen } from './src/screens/Membership';
+import { SupportScreen, SupportCaseScreen } from './src/screens/Support';
 import { ActivityIndicator, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -230,6 +232,21 @@ function Application() {
                 name="Product"
                 component={ProductScreen}
                 options={{ title: 'A little something good' }}
+              />
+              <Stack.Screen
+                name="Support"
+                component={SupportScreen}
+                options={{ title: 'Order support' }}
+              />
+              <Stack.Screen
+                name="Membership"
+                component={MembershipScreen}
+                options={{ title: 'Hostel membership' }}
+              />
+              <Stack.Screen
+                name="SupportCase"
+                component={SupportCaseScreen}
+                options={{ title: 'Support ticket' }}
               />
               <Stack.Screen name="Cart" component={CartScreen} options={{ title: 'Your bag' }} />
               <Stack.Screen

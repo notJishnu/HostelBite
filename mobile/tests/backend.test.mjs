@@ -169,6 +169,182 @@ before(async () => {
       'utf8',
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL('../../supabase/migrations/202612080023_support.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+  await db.exec(
+    await readFile(
+      new URL('../../supabase/migrations/202612080024_membership_food.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+});
+
+test('support tickets enforce participant privacy, assignment, revisions, replies and escalation', async () => {
+  await db.exec('begin');
+  const rpc = (user, action, payload) =>
+    as(user, async () => {
+      await db.exec('savepoint support_call');
+      try {
+        return (
+          await db.query('select public.hb_support_v1($1,$2::jsonb) as result', [
+            action,
+            JSON.stringify(payload),
+          ])
+        ).rows[0].result;
+      } catch (error) {
+        await db.exec('rollback to savepoint support_call');
+        throw error;
+      } finally {
+        await db.exec('release savepoint support_call');
+      }
+    });
+  try {
+    assert.equal((await command(buyer, order('support-order', 1))).ok, true);
+    const id = randomUUID();
+    const create = { id, orderId: 'support-order', text: 'I need help with this pickup' };
+    assert.equal((await rpc(buyer, 'create', create)).revision, 0);
+    assert.equal((await rpc(buyer, 'create', create)).revision, 0);
+    await assert.rejects(rpc(other, 'detail', { id }));
+    await assert.rejects(rpc(seller, 'detail', { id }));
+    await assert.rejects(
+      rpc(buyer, 'assign', { id, revision: 0, assignee: admin, key: randomUUID() }),
+    );
+    assert.equal(
+      (await rpc(admin, 'assign', { id, revision: 0, assignee: admin, key: randomUUID() }))
+        .revision,
+      1,
+    );
+    const reply = { id, revision: 1, text: 'Please tell us what happened', key: randomUUID() };
+    assert.equal((await rpc(admin, 'reply', reply)).revision, 2);
+    assert.equal((await rpc(admin, 'reply', reply)).revision, 2);
+    await assert.rejects(rpc(admin, 'reply', { ...reply, text: 'Changed payload' }));
+    await assert.rejects(rpc(buyer, 'reply', { ...reply, key: randomUUID() }));
+    assert.equal(
+      (
+        await rpc(buyer, 'reply', {
+          id,
+          revision: 2,
+          text: 'Seller did not respond',
+          key: randomUUID(),
+        })
+      ).revision,
+      3,
+    );
+    assert.equal(
+      (
+        await rpc(admin, 'status', {
+          id,
+          revision: 3,
+          status: 'escalated',
+          text: 'Needs owner review',
+          key: randomUUID(),
+        })
+      ).revision,
+      4,
+    );
+    const detail = await rpc(buyer, 'detail', { id });
+    assert.equal(detail.ticket.status, 'escalated');
+    assert.equal(detail.messages.length, 5);
+    assert.equal((await rpc(buyer, 'list', {})).rows.length, 1);
+    await assert.rejects(rpc(buyer, 'metrics', {}));
+    assert.equal((await rpc(admin, 'metrics', {})).escalated, 1);
+    await db.query('insert into private.moderator_hostels(user_id,hostel_id) values($1,$2)', [
+      other,
+      'a',
+    ]);
+    assert.equal((await rpc(other, 'detail', { id })).staff, true);
+    await assert.rejects(
+      rpc(other, 'status', {
+        id,
+        revision: 4,
+        status: 'resolved',
+        text: 'Unauthorized escalation decision',
+        key: randomUUID(),
+      }),
+    );
+    await db.query('delete from private.moderator_hostels where user_id=$1', [other]);
+    await assert.rejects(rpc(other, 'detail', { id }));
+    await deniedInTransaction(buyer, 'select * from private.support_tickets');
+    await db.query('update private.profiles set deleted_at=clock_timestamp() where id=$1', [buyer]);
+    assert.equal(
+      (await db.query('select subject from private.support_tickets where id=$1', [id])).rows[0]
+        .subject,
+      'Removed with account',
+    );
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
+test('membership verification is staff-only, hostel-specific and food dates block expired acceptance', async () => {
+  await db.exec('begin');
+  const rpc = (user, name, action, payload) =>
+    as(user, async () => {
+      await db.exec('savepoint safety_call');
+      try {
+        return (
+          await db.query(`select public.${name}($1,$2::jsonb) as result`, [
+            action,
+            JSON.stringify(payload),
+          ])
+        ).rows[0].result;
+      } catch (e) {
+        await db.exec('rollback to savepoint safety_call');
+        throw e;
+      } finally {
+        await db.exec('release savepoint safety_call');
+      }
+    });
+  try {
+    assert.equal((await rpc(buyer, 'hb_membership_v1', 'request', {})).status, 'pending');
+    await assert.rejects(
+      rpc(buyer, 'hb_membership_v1', 'decide', {
+        userId: buyer,
+        status: 'verified',
+        reason: 'Self verification',
+      }),
+    );
+    assert.equal(
+      (
+        await rpc(admin, 'hb_membership_v1', 'decide', {
+          userId: buyer,
+          status: 'verified',
+          reason: 'Checked hostel register in person',
+        })
+      ).status,
+      'verified',
+    );
+    assert.equal((await rpc(buyer, 'hb_membership_v1', 'state', {})).status, 'verified');
+    await db.query("update private.profiles set hostel_id='b' where id=$1", [buyer]);
+    assert.equal((await rpc(buyer, 'hb_membership_v1', 'state', {})).status, 'unverified');
+    await db.query("update private.profiles set hostel_id='a' where id=$1", [buyer]);
+    assert.equal((await rpc(buyer, 'hb_membership_v1', 'state', {})).status, 'unverified');
+    await assert.rejects(
+      rpc(buyer, 'hb_food_info_v1', 'save', {
+        id: 'test-chips',
+        quantity: 50,
+        unit: 'g',
+        bestBefore: '2030-01-01',
+      }),
+    );
+    await rpc(seller, 'hb_food_info_v1', 'save', {
+      id: 'test-chips',
+      quantity: 50,
+      unit: 'g',
+      bestBefore: '2030-01-01',
+    });
+    assert.equal((await rpc(buyer, 'hb_food_info_v1', 'read', { id: 'test-chips' })).quantity, 50);
+    assert.equal((await command(buyer, order('food-date-test', 1))).ok, true);
+    await db.query("update private.listings set best_before='2020-01-01' where id='test-chips'");
+    assert.equal((await command(seller, { type: 'accept', orderId: 'food-date-test' })).ok, false);
+    assert.equal((await command(buyer, order('expired-food-request', 1))).ok, false);
+  } finally {
+    await db.exec('rollback');
+  }
 });
 
 test('order decisions and expiry use elapsed wall time inside an older transaction', async () => {

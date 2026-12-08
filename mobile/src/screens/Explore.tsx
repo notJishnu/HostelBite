@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { FoodInformation } from '../ui/FoodInformation';
 import { Linking, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useNavigation, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -364,6 +365,7 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
     <Page>
       <FoodPhoto item={item} height={230} />
       <Heading title={item.name} subtitle={item.description} />
+      <FoodInformation id={item.id} editable={item.sellerId === me.id} />
       {seller.id !== me.id && (
         <Button
           title={

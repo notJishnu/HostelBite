@@ -238,6 +238,16 @@ export function ProfileScreen() {
         onPress={() => nav.navigate('Reports')}
       />
       <ModerationEntry />
+      {mode === 'live' && (
+        <Button
+          title="Verify hostel membership"
+          kind="outline"
+          onPress={() => nav.navigate('Membership')}
+        />
+      )}
+      {mode === 'live' && (
+        <Button title="Order support" kind="outline" onPress={() => nav.navigate('Support')} />
+      )}
       <Notice text="Changing hostel requires no active orders and unpublishes your old listings. Room changes apply to future orders only." />
       <View style={{ gap: 8 }}>
         <Copy size={22} bold>

@@ -1,4 +1,7 @@
 export type RootRoutes = {
+  Membership: undefined;
+  Support: { orderId?: string } | undefined;
+  SupportCase: { ticketId: string };
   Seller: { sellerId: string };
   Saved: undefined;
   Reports: undefined;

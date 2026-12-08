@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { FoodInformation } from '../ui/FoodInformation';
 import { Switch, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
@@ -280,6 +281,7 @@ export function EditListingScreen({ route }: { route: RouteProp<RootRoutes, 'Edi
         subtitle="Sealed food. Fair prices. Just a room away."
       />
       {!activeHostel && <Notice text="Listing changes are paused in your hostel." />}
+      {existing && <FoodInformation id={existing.id} editable={activeHostel} />}
       {Boolean(photo) && (
         <FoodPhoto
           item={{

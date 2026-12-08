@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 const container = `hb-deadline-${randomUUID().slice(0, 8)}`;
 const database = 'hostelbite_deadline_test';
@@ -354,4 +355,189 @@ test('on-time acceptance preserves atomic stock reservation and an unchanged pic
     Number(await sql("select stock from private.listings where id='deadline-chips'")),
     before - 1,
   );
+});
+
+test('competing buyers reserve the last unit once and concurrent cancellations return it once', async () => {
+  const buyers = Array.from({ length: 8 }, () => randomUUID());
+  await sql("update private.listings set stock=1 where id='deadline-chips'");
+  for (const [i, id] of buyers.entries()) {
+    await sql(`insert into private.profiles(id,name,hostel_id,room,onboarded)
+      values('${id}','Race buyer','deadline-hostel','201',true)`);
+    assert.equal((await command(id, request(`competing-${i}`))).ok, true);
+    await sql('select 1', `competitor-${i}`);
+  }
+  // Queue every independent session behind one held marketplace lock.
+  await sql('begin; select private.lock_market()', 'blocker');
+  const attempts = buyers.map((_, i) =>
+    sql(commandSql(seller, { type: 'accept', orderId: `competing-${i}` }), `competitor-${i}`),
+  );
+  try {
+    await until(
+      async () =>
+        Number(await sql("select count(*) from pg_stat_activity where wait_event_type='Lock'")) >=
+        buyers.length,
+      'Competitors did not reach the barrier',
+    );
+  } finally {
+    await sql('commit', 'blocker');
+  }
+  const results = (await Promise.all(attempts)).map(JSON.parse);
+  assert.equal(results.filter((r) => r.ok).length, 1);
+  assert.equal(await sql("select stock from private.listings where id='deadline-chips'"), '0');
+  const winner = `competing-${results.findIndex((r) => r.ok)}`;
+  const cancels = await Promise.all(
+    buyers.map((_, i) =>
+      sql(
+        commandSql(seller, {
+          type: 'cancel',
+          orderId: winner,
+          reason: 'Concurrent recovery check',
+        }),
+        `competitor-${i}`,
+      ),
+    ),
+  );
+  assert.equal(cancels.map(JSON.parse).filter((r) => r.ok).length, 1);
+  assert.equal(await sql("select stock from private.listings where id='deadline-chips'"), '1');
+});
+
+test('overlapping push claims are exclusive and stale leases cannot settle a job', async () => {
+  await sql(`insert into private.device_tokens(token,user_id)
+    values('ExponentPushToken[local-recovery]','${buyer}');
+    select private.notify('${buyer}','Recovery fixture','Synthetic notification','order','{}'::jsonb);`);
+  const claims = await Promise.all(
+    [0, 1, 2].map((i) =>
+      sql('set role service_role; select public.hb_claim_push(100)', `worker-${i}`),
+    ),
+  );
+  const jobs = claims.flatMap(JSON.parse);
+  assert.ok(jobs.length > 0);
+  assert.equal(new Set(jobs.map((j) => j.id)).size, jobs.length);
+  const job = jobs[0];
+  await sql(
+    `set role service_role; select public.hb_finish_push(${job.id},'${randomUUID()}','invalid-ticket',null)`,
+  );
+  assert.equal(
+    await sql(`select ticket_id is null from private.push_queue where id=${job.id}`),
+    't',
+  );
+  await sql(
+    `set role service_role; select public.hb_finish_push(${job.id},'${job.lease}',null,'Temporary provider failure')`,
+  );
+  assert.equal(
+    await sql(`select sent_at is null and available_at>clock_timestamp() and lease_until is null
+    from private.push_queue where id=${job.id}`),
+    't',
+  );
+  const immediate = JSON.parse(
+    await sql('set role service_role; select public.hb_claim_push(100)'),
+  );
+  assert.ok(!immediate.some((j) => j.id === job.id), 'Backoff must prevent an immediate retry');
+});
+
+test('a logical backup restores records, synthetic auth relationships and photo metadata into a fresh database', async () => {
+  await sql(`insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)
+    values('${buyer}','restore@example.test',clock_timestamp(),'{}') on conflict(id) do nothing;
+    insert into auth.identities(user_id,provider) values('${buyer}','google');
+    insert into storage.objects(bucket_id,name) values('listing-photos','${seller}/test.jpg');`);
+  const signature = `select md5(jsonb_build_object(
+    'orders',(select jsonb_agg(to_jsonb(o) order by id) from private.orders o),
+    'lines',(select jsonb_agg(to_jsonb(l) order by order_id,listing_id) from private.order_lines l),
+    'profiles',(select jsonb_agg(to_jsonb(p) order by id) from private.profiles p),
+    'auth',(select jsonb_agg(to_jsonb(u) order by id) from auth.users u),
+    'identities',(select jsonb_agg(to_jsonb(i) order by user_id) from auth.identities i),
+    'objects',(select jsonb_agg(to_jsonb(s) order by name) from storage.objects s)
+  )::text)`;
+  const expected = await sql(signature);
+  await docker([
+    'exec',
+    container,
+    'pg_dump',
+    '-U',
+    'postgres',
+    '-d',
+    database,
+    '-Fc',
+    '-f',
+    '/tmp/restore-drill.dump',
+  ]);
+  const restored = `${database}_restored`;
+  await docker(['exec', container, 'createdb', '-U', 'postgres', restored]);
+  await docker([
+    'exec',
+    container,
+    'pg_restore',
+    '-U',
+    'postgres',
+    '-d',
+    restored,
+    '--exit-on-error',
+    '/tmp/restore-drill.dump',
+  ]);
+  const actual = await docker([
+    'exec',
+    container,
+    'psql',
+    '-XqAt',
+    '-U',
+    'postgres',
+    '-d',
+    restored,
+    '-c',
+    signature,
+  ]);
+  assert.equal(actual, expected);
+  const relationships = await docker([
+    'exec',
+    container,
+    'psql',
+    '-XqAt',
+    '-U',
+    'postgres',
+    '-d',
+    restored,
+    '-c',
+    `select count(*) from auth.users u join auth.identities i on i.user_id=u.id join private.profiles p on p.id=u.id where u.id='${buyer}'`,
+  ]);
+  assert.equal(relationships, '1');
+  // Storage bytes need an independent backup. Use a public app asset as a synthetic photo,
+  // never a student's media; this checks local archive recovery, not the hosted Storage API.
+  await docker(['exec', container, 'mkdir', '/tmp/photo-source', '/tmp/photo-restored']);
+  await docker([
+    'cp',
+    fileURLToPath(new URL('../assets/favicon.png', import.meta.url)),
+    `${container}:/tmp/photo-source/fixture.png`,
+  ]);
+  await docker([
+    'exec',
+    container,
+    'tar',
+    '-C',
+    '/tmp/photo-source',
+    '-cf',
+    '/tmp/photo-backup.tar',
+    'fixture.png',
+  ]);
+  await docker([
+    'exec',
+    container,
+    'tar',
+    '-C',
+    '/tmp/photo-restored',
+    '-xf',
+    '/tmp/photo-backup.tar',
+  ]);
+  const originalPhoto = await docker([
+    'exec',
+    container,
+    'sha256sum',
+    '/tmp/photo-source/fixture.png',
+  ]);
+  const restoredPhoto = await docker([
+    'exec',
+    container,
+    'sha256sum',
+    '/tmp/photo-restored/fixture.png',
+  ]);
+  assert.equal(restoredPhoto.split(' ')[0], originalPhoto.split(' ')[0]);
 });

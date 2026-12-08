@@ -1,0 +1,49 @@
+name: PR checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    name: Typecheck, tests, and bundles
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_APP_MODE: demo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:all
+      - name: Cache isolated integration image
+        run: docker pull postgres:17
+      - run: npm run test:deadlines:postgres
+      - run: npm run export:android
+      - run: npm run export:web
+      - name: Export isolated browser fixture
+        run: npx expo export --platform web --output-dir artifacts/operations-preview
+        env:
+          EXPO_NO_DOTENV: '1'
+          EXPO_PUBLIC_APP_MODE: live
+          EXPO_PUBLIC_SUPABASE_URL: https://operations-fixture.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_fixture
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/operations-preview-check.mjs

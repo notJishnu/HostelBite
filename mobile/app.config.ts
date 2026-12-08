@@ -1,6 +1,17 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 export default ({ config }: ConfigContext): ExpoConfig => {
   const demo = process.env.EXPO_PUBLIC_APP_MODE === 'demo';
+  if (process.env.EAS_BUILD_PROFILE === 'staging') {
+    const stagingRef = process.env.HB_STAGING_PROJECT_REF;
+    if (
+      !stagingRef ||
+      stagingRef === 'emjhjgcxdtrhiyoarmon' ||
+      process.env.EXPO_PUBLIC_SUPABASE_URL !== `https://${stagingRef}.supabase.co`
+    )
+      throw new Error(
+        'Staging requires a separate Supabase project matching HB_STAGING_PROJECT_REF.',
+      );
+  }
   if (process.env.EAS_BUILD_PROFILE === 'production' && demo)
     throw new Error('A demo cannot be built with the production profile.');
   if (process.env.EAS_BUILD_PROFILE && !demo) {
@@ -30,6 +41,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         ? { eas: { projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID } }
         : {}),
     },
-    plugins: [...(config.plugins ?? []), ['expo-notifications', { defaultChannel: 'marketplace' }]],
+    plugins: [
+      ...(config.plugins ?? []),
+      ['expo-notifications', { defaultChannel: 'marketplace' }],
+      ...(!demo && process.env.EXPO_PUBLIC_SENTRY_DSN
+        ? [
+            [
+              '@sentry/react-native/expo',
+              { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT },
+            ] as [string, Record<string, unknown>],
+          ]
+        : []),
+    ],
   };
 };

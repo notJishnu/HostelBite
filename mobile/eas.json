@@ -1,6 +1,12 @@
 {
   "cli": { "appVersionSource": "local" },
   "build": {
+    "staging": {
+      "distribution": "internal",
+      "environment": "preview",
+      "env": { "EXPO_PUBLIC_APP_MODE": "live", "EXPO_PUBLIC_RELEASE_ENVIRONMENT": "staging" },
+      "android": { "buildType": "apk" }
+    },
     "demo": {
       "distribution": "internal",
       "env": { "EXPO_PUBLIC_APP_MODE": "demo" },
