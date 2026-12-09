@@ -38,6 +38,7 @@
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.11",
     "@types/react": "~19.3.0",
+    "nodemailer": "10.6.5",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3"
   },
@@ -53,8 +54,15 @@
     "format": "prettier --write App.tsx src tests",
     "test:backend": "node --test tests/backend.test.mjs",
     "test:deadlines:postgres": "node --test tests/orderDeadline.postgres.test.mjs",
-    "test:all": "node --experimental-strip-types --test tests/marketplace.test.ts tests/pendingCommand.test.ts tests/notificationTarget.test.ts tests/mergeSnapshot.test.ts tests/network.test.ts tests/retention.test.ts tests/recommendations.test.ts tests/moderation.test.ts tests/backend.test.mjs tests/incidentCheck.test.mjs tests/pushWorker.test.mjs tests/stagingConfig.test.ts"
+    "test:all": "node --experimental-strip-types --test tests/marketplace.test.ts tests/pendingCommand.test.ts tests/notificationTarget.test.ts tests/mergeSnapshot.test.ts tests/network.test.ts tests/retention.test.ts tests/recommendations.test.ts tests/moderation.test.ts tests/backend.test.mjs tests/incidentCheck.test.mjs tests/pushWorker.test.mjs tests/stagingConfig.test.ts",
+    "test:load:postgres": "node --test --test-name-pattern=local.load: tests/load.postgres.test.mjs"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "overrides": {
+    "@sentry/bundler-plugins": {
+      "glob": "14.0.9"
+    },
+    "minimatch": "11.0.12"
+  }
 }

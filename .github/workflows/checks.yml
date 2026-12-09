@@ -36,6 +36,15 @@ jobs:
       - name: Cache isolated integration image
         run: docker pull postgres:17
       - run: npm run test:deadlines:postgres
+      - run: npm run test:load:postgres
+      - name: Preserve synthetic load evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-load-evidence
+          path: mobile/artifacts/load/*.json
+          if-no-files-found: ignore
+          retention-days: 7
       - run: npm run export:android
       - run: npm run export:web
       - name: Export isolated browser fixture

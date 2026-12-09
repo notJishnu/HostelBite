@@ -3,7 +3,14 @@ import { View } from 'react-native';
 import { backend } from '../services/backend';
 import { useMe } from '../state/Store';
 import { Button, Copy, Field, Heading, Notice, Page } from '../ui/components';
-type Member = { user_id: string; name: string; hostel: string; status: string };
+type Member = {
+  user_id: string;
+  hostel_id: string;
+  updated_at: string;
+  name: string;
+  hostel: string;
+  status: string;
+};
 async function membership<T>(
   action: string,
   payload: Record<string, unknown> = {},
@@ -85,6 +92,8 @@ export function MembershipScreen() {
                   onPress={async () => {
                     await membership('decide', {
                       userId: member.user_id,
+                      hostelId: member.hostel_id,
+                      expectedUpdatedAt: member.updated_at,
                       status: decision,
                       reason,
                     });

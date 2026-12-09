@@ -6,6 +6,7 @@ coverage/
 .env
 .env.*
 !.env.example
+incident.env
 *.tsbuildinfo
 *.log
 mobile/android/

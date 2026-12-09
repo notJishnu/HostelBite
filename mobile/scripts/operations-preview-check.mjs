@@ -33,6 +33,14 @@ const ticket = {
 };
 const messages = [{ id: 1, kind: 'create', body: 'Please help with pickup', mine: true }];
 let membership = 'unverified';
+const membershipRequest = {
+  user_id: '00000000-0000-4000-8000-000000000003',
+  hostel_id: 'a',
+  name: 'Fixture student',
+  hostel: 'Fixture hostel',
+  status: 'pending',
+  updated_at: '2026-12-09T00:00:00Z',
+};
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -79,8 +87,14 @@ try {
     if (name === 'hb_moderation_staff_v1')
       return send({ rows: [{ ...user, admin: true, hostels: null }], nextCursor: null });
     if (name === 'hb_membership_v1') {
-      if (args.action === 'queue') return send([]);
+      if (args.action === 'queue') return send([membershipRequest]);
       if (args.action === 'request') membership = 'pending';
+      if (args.action === 'decide') {
+        expect(args.payload.hostelId).toBe(membershipRequest.hostel_id);
+        expect(args.payload.expectedUpdatedAt).toBe(membershipRequest.updated_at);
+        membershipRequest.status = args.payload.status;
+        return send({ status: membershipRequest.status });
+      }
       return send({ status: membership });
     }
     if (name === 'hb_support_v1') {
@@ -109,6 +123,11 @@ try {
   await expect(page.getByText('Your status: unverified', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Request verification' }).click();
   await expect(page.getByText('Your status: pending', { exact: true })).toBeVisible();
+  await page
+    .getByRole('textbox', { name: 'Verification method or decision reason' })
+    .fill('Checked the synthetic hostel register');
+  await page.getByRole('button', { name: 'Mark verified', exact: true }).click();
+  await expect.poll(() => membershipRequest.status).toBe('verified');
   await page.reload();
   await page.getByText('Profile', { exact: true }).last().click();
   await page.getByRole('button', { name: 'Order support', exact: true }).click();

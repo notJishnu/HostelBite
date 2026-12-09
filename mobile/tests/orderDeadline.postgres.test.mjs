@@ -133,6 +133,8 @@ const request = (id) => ({
   items: [{ listingId: 'deadline-chips', quantity: 1, expectedPrice: 2000 }],
 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Shared only with the explicit local load driver; importing retains isolation/cleanup hooks.
+export { sql, commandSql, docker, container, database };
 
 async function until(check, message, timeout = 15000) {
   const end = Date.now() + timeout;

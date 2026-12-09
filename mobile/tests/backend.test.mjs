@@ -181,6 +181,15 @@ before(async () => {
       'utf8',
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL(
+        '../../supabase/migrations/202612090025_membership_review_revision.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  );
 });
 
 test('support tickets enforce participant privacy, assignment, revisions, replies and escalation', async () => {
@@ -301,6 +310,26 @@ test('membership verification is staff-only, hostel-specific and food dates bloc
     });
   try {
     assert.equal((await rpc(buyer, 'hb_membership_v1', 'request', {})).status, 'pending');
+    const oldRequest = (await rpc(admin, 'hb_membership_v1', 'queue', {})).find(
+      (m) => m.user_id === buyer,
+    );
+    await db.query("update private.profiles set hostel_id='b' where id=$1", [buyer]);
+    await rpc(buyer, 'hb_membership_v1', 'request', {});
+    await assert.rejects(
+      rpc(admin, 'hb_membership_v1', 'decide', {
+        userId: buyer,
+        hostelId: 'a',
+        expectedUpdatedAt: oldRequest.updated_at,
+        status: 'verified',
+        reason: 'Stale review of hostel A',
+      }),
+      /changed/,
+    );
+    await db.query("update private.profiles set hostel_id='a' where id=$1", [buyer]);
+    await rpc(buyer, 'hb_membership_v1', 'request', {});
+    const currentRequest = (await rpc(admin, 'hb_membership_v1', 'queue', {})).find(
+      (m) => m.user_id === buyer,
+    );
     await assert.rejects(
       rpc(buyer, 'hb_membership_v1', 'decide', {
         userId: buyer,
@@ -312,6 +341,8 @@ test('membership verification is staff-only, hostel-specific and food dates bloc
       (
         await rpc(admin, 'hb_membership_v1', 'decide', {
           userId: buyer,
+          hostelId: 'a',
+          expectedUpdatedAt: currentRequest.updated_at,
           status: 'verified',
           reason: 'Checked hostel register in person',
         })

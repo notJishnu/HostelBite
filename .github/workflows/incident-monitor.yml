@@ -1,0 +1,40 @@
+name: Incident monitor
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: incident-monitor
+  cancel-in-progress: false
+jobs:
+  probe:
+    # Remains inactive until an owner configures and explicitly enables the runner.
+    if: vars.HB_MONITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      HB_MONITOR_URL: ${{ vars.HB_MONITOR_URL }}
+      HB_MONITOR_PUBLIC_KEY: ${{ vars.HB_MONITOR_PUBLIC_KEY }}
+      HB_INCIDENT_EMAIL_TO: ${{ vars.HB_INCIDENT_EMAIL_TO }}
+      HB_INCIDENT_EMAIL_FROM: ${{ vars.HB_INCIDENT_EMAIL_FROM }}
+      HB_SMTP_HOST: ${{ vars.HB_SMTP_HOST }}
+      HB_SMTP_PORT: ${{ vars.HB_SMTP_PORT }}
+      HB_SMTP_USER: ${{ secrets.HB_SMTP_USER }}
+      HB_SMTP_PASSWORD: ${{ secrets.HB_SMTP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      # The monitor needs only JavaScript dependencies; avoid native build postinstalls.
+      - run: npm ci --ignore-scripts
+      - run: node scripts/incident-check.mjs
