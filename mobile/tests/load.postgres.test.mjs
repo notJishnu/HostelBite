@@ -2,8 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { sql, commandSql, docker, container, database } from './orderDeadline.postgres.test.mjs';
+import { sql, commandSql, database } from './orderDeadline.postgres.test.mjs';
 
+async function together(tasks) {
+  const outcomes = await Promise.allSettled(tasks);
+  const failed = outcomes.find((outcome) => outcome.status === 'rejected');
+  if (failed) throw failed.reason;
+  return outcomes.map((outcome) => outcome.value);
+}
 const seconds = Number(process.env.HB_LOAD_SECONDS ?? 180);
 assert.ok(Number.isInteger(seconds) && seconds >= 120 && seconds <= 7200, 'Use 120–7200 seconds.');
 assert.notEqual(
@@ -48,8 +54,8 @@ test(
       insert into private.device_tokens(token,user_id) values('load-${run}-buyer-${i}','${c.buyer}'),('load-${run}-seller-${i}','${c.seller}');`);
     }
     // Prewarm independent physical sessions before starting any measured window.
-    await Promise.all(cohorts.map((_, i) => sql('select 1', `load-${i}`)));
-    await Promise.all([0, 1, 2].map((i) => sql('select 1', `load-worker-${i}`)));
+    await together(cohorts.map((_, i) => sql('select 1', `load-${i}`)));
+    await together([0, 1, 2].map((i) => sql('select 1', `load-worker-${i}`)));
     const environment = JSON.parse(
       await sql(`select json_build_object('version',version(),'maxConnections',current_setting('max_connections'),
     'database',current_database(),'deadlocks',deadlocks) from pg_stat_database where datname=current_database()`),
@@ -113,7 +119,7 @@ test(
       }
     }
     async function drain() {
-      const claimed = await Promise.all(
+      const claimed = await together(
         [0, 1, 2].map((i) =>
           sql('set role service_role; select public.hb_claim_push(100)', `load-worker-${i}`),
         ),
@@ -127,7 +133,7 @@ test(
         const expected = `load-${run}-${cohorts[owner].buyer === job.userId ? 'buyer' : 'seller'}-${owner}`;
         assert.equal(job.token, expected, 'Wrong recipient token');
       }
-      await Promise.all(
+      await together(
         batches.map((jobs, i) =>
           jobs.length
             ? sql(
@@ -159,7 +165,7 @@ test(
                   ? 'recovery-peak'
                   : 'endurance';
         const active = phase === 'normal' || phase === 'warmup' ? 8 : 16;
-        await Promise.all(
+        await together(
           cohorts.slice(0, active).map(async (c, i) => {
             const name = `load-${i}`,
               id = `load-${run}-${round}-${i}`;
