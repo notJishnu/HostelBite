@@ -30,6 +30,8 @@ For live mode, set `EXPO_PUBLIC_APP_MODE` to `live`. Native Google redirects and
 
 Local release hardening, support, membership verification, food information and monitoring changes are tracked in [the hardening report](docs/HARDENING_REPORT.md). Hosted staging, full load acceptance and production backup/alert activation remain pending; see [release operations](docs/RELEASE_OPERATIONS.md).
 
+The [11 December launch check](docs/LAUNCH_CHECK_2026-12-11.md) verifies successful remote CI and records unresolved hosted APIs, missing branch protection and inactive incident alerts. Public launch is not yet approved by these checks.
+
 ```powershell
 cd mobile
 npm run typecheck
@@ -39,7 +41,7 @@ npm run export:web
 node scripts/live-boundary-check.mjs
 ```
 
-There are 50 domain, PostgreSQL, retry, notification, cache-isolation, network-deadline, recommendation and retention tests. Phase 3 implementation and release checks are tracked in `docs/PHASE3.md`. Phase 2 release evidence is in `docs/PHASE2.md`. The roadmap is available as `docs/HostelBite-Phases-2-3-4.docx`. The live boundary check uses only the public connection and no user session. See `docs/VALIDATION.md` for evidence and limitations.
+The regular suite contains 78 tests; eight additional PostgreSQL tests exercise independent sessions and recovery. Phase 3 implementation and release checks are tracked in `docs/PHASE3.md`. Phase 2 release evidence is in `docs/PHASE2.md`. The roadmap is available as `docs/HostelBite-Phases-2-3-4.docx`. The live boundary check uses only the public connection and no user session. See `docs/VALIDATION.md` for evidence and limitations.
 
 ## Build and setup
 

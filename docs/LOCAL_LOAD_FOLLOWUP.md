@@ -1,5 +1,7 @@
 # Local load follow-up — 9 December 2026
 
+Follow-up execution and current release blockers are tracked in the [11 December launch check](LAUNCH_CHECK_2026-12-11.md). Docker/browser approval access is working again; earlier failed runs below remain historical evidence.
+
 The checked-in driver is `mobile/tests/load.postgres.test.mjs`, sharing the disposable PostgreSQL bootstrap/cleanup with the deadline suite. Run `npm run test:load:postgres` from `mobile` for the three-minute gate. CI now runs that gate and retains synthetic JSON evidence.
 
 The model is exploratory: eight buyer/seller pairs during warm-up/normal traffic, then sixteen pairs across two hostels (twelve in the busy hostel). Every five seconds each active pair reads a snapshot and requests, accepts, then completes or cancels an order. Three independent service sessions claim and settle fake notifications; a deliberate 30-second worker outage creates a backlog. Expiry is invoked manually. Database role claims are synthetic, and no Auth service, HTTP connection pool, Realtime subscription or real push provider is exercised.
@@ -21,6 +23,8 @@ Evidence: `mobile/artifacts/load/7c45642e.json` (ignored local artifact).
 Evidence: `mobile/artifacts/load/bd97988a.json` and `mobile/artifacts/load/90fd65c9.json`. These are failed/invalid attempts, not successful endurance results. Do not relax the stall guard or inflate timeouts to call them passes.
 
 ## Remaining execution
+
+On 11 December, run `a8144752` again requested 7,200 seconds. It failed after a 508,534 ms event-loop gap and SQL timeout while the tool runtime was replaced. It completed 121 rounds; the last complete window was 600 seconds with zero backlog, invariant failures, active cohort orders and deadlocks. The final report records 7,376 operations, 6,432 simulated settlements and peak backlog 336. This is another invalid endurance attempt, not a pass. Cleanup is handled by the test's teardown. See the current launch check for release implications.
 
 On an uninterrupted Windows machine, `./scripts/load-test.ps1 -DurationSeconds 7200` keeps only that invocation awake and restores the prior execution-state request afterward. It does not change persistent power settings. A manual-only `Isolated endurance` GitHub workflow is also prepared for a dedicated runner, with no hosted credentials, a network-disabled database container and synthetic evidence uploads. It has not been launched from this chat.
 

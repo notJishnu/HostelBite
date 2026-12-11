@@ -1,5 +1,7 @@
 # Local hardening report — updated 9 December 2026
 
+Latest verification: see the [11 December launch check](LAUNCH_CHECK_2026-12-11.md). Remote CI and the expanded browser fixture have since passed. Hosted probes found unresolved newer RPCs, GitHub `main` is unprotected, and scheduled incident checks are skipped. The results below retain the earlier implementation history.
+
 This implements local follow-up to the eight-item release priority list. The owner confirmed there is no separate Supabase project and requested continued local implementation/testing. Nothing here claims a hosted deployment or wider-release acceptance.
 
 | Priority | Local result | Still required |
