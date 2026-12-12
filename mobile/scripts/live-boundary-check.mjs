@@ -51,7 +51,7 @@ for (const [name, args] of [
   ['hb_moderation_queue_v1', {}],
   ['hb_support_v1', { action: 'list', payload: {} }],
   ['hb_membership_v1', { action: 'state', payload: {} }],
-  ['hb_food_info_v1', { action: 'read', payload: { listingId: 'boundary-check' } }],
+  ['hb_food_info_v1', { action: 'read', payload: { id: 'boundary-check' } }],
 ]) {
   const result = await fetch(`${url}/rest/v1/rpc/${name}`, {
     method: 'POST',
