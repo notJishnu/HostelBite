@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { requireLocalDocker, requireTestIdentity } from './postgresIsolation.mjs';
 
 const container = `hb-deadline-${randomUUID().slice(0, 8)}`;
 const database = 'hostelbite_deadline_test';
@@ -14,6 +15,11 @@ const seller = '22222222-2222-4222-8222-222222222222';
 let created = false;
 
 function docker(args, input = '') {
+  // All PostgreSQL utilities use the container's Unix socket explicitly.
+  args = [...args];
+  const utility = args.findIndex((arg) => ['psql', 'pg_dump', 'pg_restore', 'createdb'].includes(arg));
+  if (args[0] === 'exec' && utility >= 0)
+    args.splice(utility + 1, 0, '-h', '/var/run/postgresql');
   return new Promise((resolve, reject) => {
     const child = spawn('docker', args, { windowsHide: true });
     let stdout = '',
@@ -53,6 +59,8 @@ function session(name) {
       '-i',
       container,
       'psql',
+      '-h',
+      '/var/run/postgresql',
       '-X',
       '-qAt',
       '-v',
@@ -146,6 +154,9 @@ async function until(check, message, timeout = 15000) {
 }
 
 before(async () => {
+  const context = await docker(['context', 'show']);
+  const endpoint = await docker(['context', 'inspect', context, '--format', '{{.Endpoints.docker.Host}}']);
+  requireLocalDocker(endpoint);
   await docker([
     'run',
     '-d',
@@ -159,6 +170,8 @@ before(async () => {
     `POSTGRES_DB=${database}`,
     '-e',
     'POSTGRES_HOST_AUTH_METHOD=trust',
+    '-e',
+    `PGOPTIONS=-c hostelbite.test_marker=${container}`,
     'postgres:17',
   ]);
   created = true;
@@ -183,6 +196,11 @@ before(async () => {
   } catch (error) {
     throw new Error(`${error.message}\n${await docker(['logs', container])}`);
   }
+  requireTestIdentity(
+    await sql("select current_database()||'|'||current_setting('hostelbite.test_marker')||'|'||(inet_server_addr() is null)::text"),
+    database,
+    container,
+  );
   await sql(`
     create role anon; create role authenticated; create role service_role;
     create publication supabase_realtime;
@@ -231,7 +249,7 @@ after(async () => {
 
 async function acrossLock(id, action, rpc = 'hb_command_v2', lock = 'market') {
   assert.equal((await command(buyer, request(id))).ok, true);
-  if (action === 'complete')
+  if (action === 'complete' || action === 'cancel')
     assert.equal((await command(seller, { type: 'accept', orderId: id })).ok, true);
   const stock = Number(await sql("select stock from private.listings where id='deadline-chips'"));
   await sql(
@@ -262,7 +280,16 @@ async function acrossLock(id, action, rpc = 'hb_command_v2', lock = 'market') {
     const work =
       action === 'expire'
         ? 'set role service_role; select public.hb_expire_orders();'
-        : commandSql(seller, { type: action, orderId: id }, randomUUID(), rpc);
+        : commandSql(
+            seller,
+            {
+              type: action,
+              orderId: id,
+              ...(action === 'cancel' ? { reason: 'Synthetic cancellation' } : {}),
+            },
+            randomUUID(),
+            rpc,
+          );
     pending = sql(work, 'actor');
     pending.catch(() => {});
     await until(
@@ -294,9 +321,10 @@ async function acrossLock(id, action, rpc = 'hb_command_v2', lock = 'market') {
     const row = await json(
       `select row_to_json(o) from (select status,completed_at from private.orders where id='${id}') o`,
     );
-    assert.equal(row.status, action === 'complete' ? 'cancelled' : 'expired');
+    const pickup = action === 'complete' || action === 'cancel';
+    assert.equal(row.status, pickup ? 'cancelled' : 'expired');
     assert.equal(row.completed_at, null);
-    const expected = stock + (action === 'complete' ? 1 : 0);
+    const expected = stock + (pickup ? 1 : 0);
     assert.equal(
       Number(await sql("select stock from private.listings where id='deadline-chips'")),
       expected,
@@ -329,6 +357,14 @@ test('acceptance rechecks time after inventory row-lock waits', async () => {
 test('acceptance and pickup recheck time after order row-lock waits', async () => {
   await acrossLock('row-accept', 'accept', 'hb_command_v2', 'order');
   await acrossLock('row-complete', 'complete', 'hb_command_v2', 'order');
+});
+
+test('manual cancellation queued past pickup timeout loses to expiry', async () => {
+  await acrossLock('market-cancel', 'cancel');
+  assert.equal(
+    await sql("select reason from private.orders where id='market-cancel'"),
+    'The 30-minute pickup window ended.',
+  );
 });
 
 test('on-time acceptance preserves atomic stock reservation and an unchanged pickup window on retry', async () => {
@@ -401,6 +437,168 @@ test('competing buyers reserve the last unit once and concurrent cancellations r
   );
   assert.equal(cancels.map(JSON.parse).filter((r) => r.ok).length, 1);
   assert.equal(await sql("select stock from private.listings where id='deadline-chips'"), '1');
+});
+
+async function queueBehindMarket(first, second) {
+  const waiter = 'hb-regression-waiter';
+  await sql(
+    "begin; set local application_name='hb-regression-owner'; select private.lock_market()",
+    'blocker',
+  );
+  const waiting = sql(`set application_name='${waiter}'; ${second}`, 'actor');
+  waiting.catch(() => {});
+  try {
+    await until(
+      async () =>
+        (await sql(`select exists(select 1 from pg_stat_activity waiting
+          join pg_stat_activity owner on owner.pid=any(pg_blocking_pids(waiting.pid))
+          where waiting.application_name='${waiter}' and waiting.wait_event='advisory'
+            and owner.application_name='hb-regression-owner')`)) === 't',
+      'Second transaction did not queue on the marketplace lock',
+    );
+    const winner = await sql(first, 'blocker');
+    await sql('commit', 'blocker');
+    return [winner, await waiting];
+  } finally {
+    await sql('rollback', 'blocker');
+    await Promise.allSettled([waiting]);
+  }
+}
+
+test('expiry and order actions serialize with either winner and reconcile stock', async () => {
+  const sweep = 'set role service_role; select public.hb_expire_orders();';
+  const stock = async () =>
+    Number(await sql("select stock from private.listings where id='deadline-chips'"));
+  for (const action of ['accept', 'complete', 'cancel']) {
+    for (const expiryWins of [false, true]) {
+      const id = `ordered-race-${action}-${expiryWins}`;
+      await sql("update private.listings set stock=3 where id='deadline-chips'");
+      assert.equal((await command(buyer, request(id))).ok, true);
+      if (action !== 'accept')
+        assert.equal((await command(seller, { type: 'accept', orderId: id })).ok, true);
+      const initial = await stock();
+      if (expiryWins)
+        await sql(
+          `update private.orders set deadline=clock_timestamp()-interval '1 second' where id='${id}'`,
+        );
+      const work = commandSql(seller, {
+        type: action,
+        orderId: id,
+        ...(action === 'cancel' ? { reason: 'Synthetic cancellation' } : {}),
+      });
+      const [winner, loser] = await queueBehindMarket(
+        expiryWins ? sweep : work,
+        expiryWins ? work : sweep,
+      );
+      assert.equal(JSON.parse(expiryWins ? loser : winner).ok, !expiryWins);
+      if (expiryWins) assert.ok(Number(winner) >= 1);
+      const status = expiryWins
+        ? action === 'accept'
+          ? 'expired'
+          : 'cancelled'
+        : { accept: 'accepted', complete: 'completed', cancel: 'cancelled' }[action];
+      assert.equal(await sql(`select status from private.orders where id='${id}'`), status);
+      const expected =
+        initial + (action === 'accept' ? (expiryWins ? 0 : -1) : status === 'cancelled' ? 1 : 0);
+      assert.equal(await stock(), expected);
+      await sql('select public.hb_expire_orders()');
+      assert.equal(await stock(), expected);
+      if (status === 'accepted')
+        assert.equal((await command(seller, { type: 'complete', orderId: id })).ok, true);
+    }
+  }
+});
+
+test('lost acceptance response can be replayed through legacy RPC after pickup expires', async () => {
+  const id = 'lost-response-accept';
+  const key = randomUUID();
+  const payload = { type: 'accept', orderId: id };
+  assert.equal((await command(buyer, request(id))).ok, true);
+  const initial = await sql("select stock from private.listings where id='deadline-chips'");
+  // Commit and deliberately discard the first response.
+  await sql(commandSql(seller, payload, key), 'actor');
+  const acceptedAt = await sql(`select accepted_at from private.orders where id='${id}'`);
+  assert.ok(acceptedAt);
+  await sql(
+    `update private.orders set deadline=clock_timestamp()-interval '1 second' where id='${id}'`,
+  );
+  assert.equal((await command(seller, payload, key, 'hb_command')).ok, true);
+  assert.equal((await command(seller, { ...payload, extra: true }, key)).ok, false);
+  assert.equal(await sql(`select status from private.orders where id='${id}'`), 'cancelled');
+  assert.equal(await sql(`select accepted_at from private.orders where id='${id}'`), acceptedAt);
+  assert.equal(await sql("select stock from private.listings where id='deadline-chips'"), initial);
+  assert.equal(
+    await sql(
+      `select count(*) from private.command_receipts where actor_id='${seller}' and id='${key}'`,
+    ),
+    '1',
+  );
+  assert.equal(
+    await sql(
+      `select count(*) from private.notifications where data->>'orderId'='${id}' and title='Your order is accepted'`,
+    ),
+    '1',
+  );
+});
+
+test('membership decisions cannot overwrite same-hostel renewals, moves or a concurrent decision', async () => {
+  const member = randomUUID();
+  const admins = [randomUUID(), randomUUID()];
+  await sql(`insert into private.hostels(id,name) values('revision-hostel','Revision test hostel');
+    insert into private.profiles(id,name,hostel_id,room,onboarded) values
+    ${[member, ...admins].map((id) => `('${id}','Synthetic reviewer fixture','deadline-hostel','101',true)`).join(',')};
+    insert into private.admin_members(user_id) values ${admins.map((id) => `('${id}')`).join(',')};`);
+  const memberRequest = () =>
+    sql(`set role authenticated; set request.jwt.claim.sub='${member}';
+    select public.hb_membership_v1('request');`);
+  const read = () =>
+    json(`set role authenticated; set request.jwt.claim.sub='${admins[0]}';
+    select item from jsonb_array_elements(public.hb_membership_v1('queue')) as row(item)
+    where item->>'user_id'='${member}';`);
+  const decide = (review, admin, status) => `
+    set role authenticated; set request.jwt.claim.sub='${admin}';
+    do $$ begin
+      perform public.hb_membership_v1('decide', '${JSON.stringify({
+        userId: member,
+        hostelId: review.hostel_id,
+        expectedUpdatedAt: review.updated_at,
+        status,
+        reason: 'Synthetic review decision',
+      })}'::jsonb);
+      perform set_config('hb.test_result','applied',false);
+    exception when sqlstate 'P0001' then
+      if sqlerrm <> 'This membership request changed. Refresh before reviewing it.' then raise; end if;
+      perform set_config('hb.test_result','stale',false);
+    end $$;
+    select current_setting('hb.test_result');`;
+  await memberRequest();
+  const old = await read();
+  await memberRequest();
+  const refreshed = await read();
+  assert.equal(refreshed.hostel_id, old.hostel_id);
+  assert.notEqual(refreshed.updated_at, old.updated_at);
+  assert.equal(await sql(decide(old, admins[0], 'verified')), 'stale');
+  assert.deepEqual(await read(), refreshed);
+  await sql(`update private.profiles set hostel_id='revision-hostel' where id='${member}'`);
+  await memberRequest();
+  const moved = await read();
+  assert.equal(
+    await sql(decide({ ...moved, hostel_id: refreshed.hostel_id }, admins[0], 'verified')),
+    'stale',
+  );
+  const [winner, loser] = await queueBehindMarket(
+    decide(moved, admins[0], 'verified'),
+    decide(moved, admins[1], 'rejected'),
+  );
+  assert.deepEqual([winner, loser], ['applied', 'stale']);
+  assert.equal(await sql(decide(moved, admins[0], 'verified')), 'stale');
+  assert.equal((await read()).status, 'verified');
+  assert.equal(
+    await sql(
+      `select count(*) from private.audit_events where target='${member}' and action like 'membership_%'`,
+    ),
+    '1',
+  );
 });
 
 test('overlapping push claims are exclusive and stale leases cannot settle a job', async () => {
