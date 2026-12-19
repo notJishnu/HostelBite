@@ -1,7 +1,22 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 export default ({ config }: ConfigContext): ExpoConfig => {
   const demo = process.env.EXPO_PUBLIC_APP_MODE === 'demo';
-  if (process.env.EAS_BUILD_PROFILE === 'staging') {
+  const profile = process.env.EAS_BUILD_PROFILE;
+  const crashTest =
+    profile === 'crash-test' || (!profile && process.env.HB_NATIVE_CRASH_TEST === '1');
+  const sentryDsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
+  if (
+    crashTest &&
+    (demo ||
+      !sentryDsn?.startsWith('https://') ||
+      !process.env.SENTRY_ORG ||
+      !process.env.SENTRY_PROJECT)
+  ) {
+    throw new Error(
+      'The crash-test profile requires an HTTPS Sentry DSN, organization, and project.',
+    );
+  }
+  if (profile === 'staging') {
     const stagingRef = process.env.HB_STAGING_PROJECT_REF;
     if (
       !stagingRef ||
@@ -12,9 +27,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'Staging requires a separate Supabase project matching HB_STAGING_PROJECT_REF.',
       );
   }
-  if (process.env.EAS_BUILD_PROFILE === 'production' && demo)
+  if (profile === 'production' && demo)
     throw new Error('A demo cannot be built with the production profile.');
-  if (process.env.EAS_BUILD_PROFILE && !demo) {
+  if (profile && !demo && !crashTest) {
     if (
       !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '') ||
       !process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.startsWith('sb_publishable_')
@@ -25,18 +40,26 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   }
   return {
     ...config,
-    name: demo ? 'HostelBite Demo' : 'HostelBite',
+    name: crashTest ? 'HostelBite Crash Test' : demo ? 'HostelBite Demo' : 'HostelBite',
     slug: 'hostelbite',
     version: '0.5.1',
     android: {
       ...config.android,
       versionCode: 5,
-      ...(process.env.GOOGLE_SERVICES_JSON
+      ...(crashTest ? { package: 'com.hostelbite.crashtest' } : {}),
+      ...(!crashTest && process.env.GOOGLE_SERVICES_JSON
         ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
         : {}),
     },
+    ...(crashTest
+      ? {
+          scheme: 'hostelbite-crash-test',
+          ios: { ...config.ios, bundleIdentifier: 'com.hostelbite.crashtest' },
+        }
+      : {}),
     extra: {
       ...config.extra,
+      nativeCrashTest: crashTest,
       ...(process.env.EXPO_PUBLIC_EAS_PROJECT_ID
         ? { eas: { projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID } }
         : {}),
@@ -44,7 +67,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins: [
       ...(config.plugins ?? []),
       ['expo-notifications', { defaultChannel: 'marketplace' }],
-      ...(!demo && process.env.EXPO_PUBLIC_SENTRY_DSN
+      ...(!demo && sentryDsn
         ? [
             [
               '@sentry/react-native/expo',

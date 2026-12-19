@@ -3,6 +3,18 @@
     "appVersionSource": "local"
   },
   "build": {
+    "crash-test": {
+      "distribution": "internal",
+      "environment": "preview",
+      "env": {
+        "HB_NATIVE_CRASH_TEST": "1",
+        "EXPO_PUBLIC_APP_MODE": "live",
+        "EXPO_PUBLIC_RELEASE_ENVIRONMENT": "native-crash-test"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "staging": {
       "distribution": "internal",
       "environment": "preview",

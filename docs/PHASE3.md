@@ -46,6 +46,10 @@ Migration `202612050017_recommendations.sql` applied successfully to `emjhjgcxdt
 
 ## Remaining release acceptance
 
+The archived `artifacts/HostelBite-0.5.1.apk` passed a native smoke test on a realme RMX3842 running Android 16. Its SHA-256 is `1FCFD7BED94FD23175AD5688FB1678AF228AA7F377251F04A878198F7A78378D`, which matched the installed APK. Android verification rejected the first reinstall. The approved retry succeeded in place and reported version 0.5.1, code 5. Cold launch, retained live sign-in, notification permission, and visible tab labels passed. The focused product-name field ended 48 pixels above the open keyboard. Android Back dismissed the keyboard and returned to the tab view. The listing form was left unsaved.
+
+Fresh Google sign-in also passed on this archived APK. After local sign-out, the app opened Google OAuth in Chrome and returned to the signed-in Explore and Orders tabs. A live two-account order and push delivery with notification tap-through still need a second authorized test account. The archived APK contains no Sentry native libraries or SDK markers. Crash delivery needs a newer build configured for Sentry and confirmation that its native event reached the dashboard. Repeat native acceptance on the final launch build.
+
 - Review the final light/dark UI on Android, including real seller photos and long/large text.
 - Verify TalkBack focus isolation/restoration, hardware/system Back, reduced motion, keyboard/safe areas and listing photo selection on the device.
 - Confirm authenticated recommendation rendering against live inventory and error/retry recovery.

@@ -37,3 +37,48 @@ test('staging builds fail closed without a separate, matching backend', () => {
     }
   }
 });
+
+test('the crash-test profile requires Sentry and keeps the crash screen out of production', () => {
+  const names = [
+    'EAS_BUILD_PROFILE',
+    'HB_NATIVE_CRASH_TEST',
+    'EXPO_PUBLIC_APP_MODE',
+    'EXPO_PUBLIC_SENTRY_DSN',
+    'SENTRY_ORG',
+    'SENTRY_PROJECT',
+    'EXPO_PUBLIC_SUPABASE_URL',
+    'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+  ];
+  const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  const context = {
+    config: { name: 'HostelBite', slug: 'hostelbite', android: { package: 'com.hostelbite.app' } },
+    projectRoot: '.',
+    staticConfigPath: null,
+    packageJsonPath: '.',
+    dynamicConfigPath: null,
+  };
+  try {
+    process.env.EAS_BUILD_PROFILE = 'crash-test';
+    process.env.EXPO_PUBLIC_APP_MODE = 'live';
+    delete process.env.EXPO_PUBLIC_SENTRY_DSN;
+    assert.throws(() => configure(context), /requires an HTTPS Sentry DSN/);
+    process.env.EXPO_PUBLIC_SENTRY_DSN = 'https://public@example.invalid/1';
+    process.env.SENTRY_ORG = 'fixture';
+    process.env.SENTRY_PROJECT = 'fixture';
+    assert.equal(configure(context).android?.package, 'com.hostelbite.crashtest');
+    assert.equal(configure(context).extra?.nativeCrashTest, true);
+    delete process.env.EAS_BUILD_PROFILE;
+    process.env.HB_NATIVE_CRASH_TEST = '1';
+    assert.equal(configure(context).extra?.nativeCrashTest, true);
+    process.env.EAS_BUILD_PROFILE = 'production';
+    process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://fixture.supabase.co';
+    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_fixture';
+    assert.equal(configure(context).android?.package, 'com.hostelbite.app');
+    assert.equal(configure(context).extra?.nativeCrashTest, false);
+  } finally {
+    for (const name of names) {
+      if (previous[name] === undefined) delete process.env[name];
+      else process.env[name] = previous[name];
+    }
+  }
+});
