@@ -96,8 +96,8 @@ export function Button({
       setWorking(false);
     }
   }
-  const fill = kind === 'primary' ? c.primary : kind === 'soft' ? c.soft : 'transparent';
-  const color = kind === 'primary' ? c.onPrimary : kind === 'danger' ? c.danger : c.primary;
+  const fill = kind === 'primary' ? '#B7EF70' : kind === 'soft' ? c.soft : 'transparent';
+  const color = kind === 'primary' ? '#123530' : kind === 'danger' ? c.danger : c.primary;
   return (
     <View style={{ gap: 6 }}>
       <Pressable
@@ -173,15 +173,16 @@ export function Chip({
 export function Field({
   label,
   error,
+  labelColor,
   ...props
-}: TextInputProps & { label: string; error?: string }) {
+}: TextInputProps & { label: string; error?: string; labelColor?: string }) {
   const c = usePalette();
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<InputHandle>(null);
   const revealInput = useContext(KeyboardFocus);
   return (
     <View style={{ gap: 6 }}>
-      <Copy size={design.type.label} bold>
+      <Copy size={design.type.label} bold style={labelColor ? { color: labelColor } : undefined}>
         {label}
       </Copy>
       <TextInput
@@ -362,10 +363,26 @@ export function Empty({
     </View>
   );
 }
+const demoProductPhotos: Record<string, number> = {
+  'demo:chips': require('../../assets/demo-products/chips.jpg'),
+  'demo:noodles': require('../../assets/demo-products/noodles.jpg'),
+  'demo:juice': require('../../assets/demo-products/juice.jpg'),
+  'demo:cookies': require('../../assets/demo-products/cookies.jpg'),
+};
+
 export function FoodPhoto({ item, height = 135 }: { item: Listing; height?: number }) {
   const c = usePalette();
   const [failed, setFailed] = React.useState(false);
   React.useEffect(() => setFailed(false), [item.photo]);
+  if (demoProductPhotos[item.photo])
+    return (
+      <Image
+        source={demoProductPhotos[item.photo]}
+        accessibilityLabel={item.name}
+        resizeMode="contain"
+        style={{ width: '100%', height, borderRadius: 12, backgroundColor: '#FFFFFF' }}
+      />
+    );
   if (item.photo && !item.photo.startsWith('demo:') && !failed)
     return (
       <Image
