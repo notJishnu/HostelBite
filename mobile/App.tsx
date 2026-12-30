@@ -60,20 +60,37 @@ function MainTabs() {
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarPosition: width >= 800 ? 'left' : 'bottom',
-        tabBarActiveTintColor: c.primary,
-        tabBarActiveBackgroundColor: c.soft,
+        tabBarActiveTintColor: '#07554C',
+        tabBarActiveBackgroundColor: '#E0F1E5',
         tabBarInactiveTintColor: c.muted,
         tabBarHideOnKeyboard: true,
         tabBarStyle: {
           backgroundColor: c.surface,
           borderTopColor: c.line,
           ...(width < 800
-            ? { height: Math.max(72, 52 + 18 * fontScale) + insets.bottom, paddingTop: 8 }
+            ? {
+                height: Math.max(72, 52 + 18 * fontScale) + insets.bottom,
+                paddingTop: 8,
+                borderTopWidth: 0,
+                borderRadius: 24,
+                marginHorizontal: 12,
+                marginBottom: 4,
+                elevation: 4,
+              }
             : { width: 200 }),
         },
         tabBarLabelStyle: { fontFamily: fonts.bold, fontSize: 12 },
-        tabBarIcon: ({ color, size }) => (
-          <Icon name={icons[route.name]} color={color} size={size} />
+        tabBarIcon: ({ color, size, focused }) => (
+          <View
+            style={{
+              borderRadius: 20,
+              paddingHorizontal: 12,
+              paddingVertical: 3,
+              backgroundColor: focused ? '#B7EF70' : 'transparent',
+            }}
+          >
+            <Icon name={icons[route.name]} color={color} size={size} />
+          </View>
         ),
       })}
     >

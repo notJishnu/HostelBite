@@ -91,84 +91,117 @@ export function ExploreScreen() {
     );
   return (
     <Page>
-      <View style={common.between}>
-        <View style={[common.row, { flex: 1 }]}>
-          <Icon name="map-pin" color={c.primary} />
-          <View style={{ flex: 1 }}>
-            <Copy bold>{state.hostels.find((h) => h.id === me.hostelId)?.name}</Copy>
-            <Copy size={12} muted>
-              KIIT campus · pickup only
-            </Copy>
+      <View
+        style={{
+          backgroundColor: '#073D36',
+          borderBottomLeftRadius: 48,
+          borderBottomRightRadius: 48,
+          padding: 16,
+          gap: 14,
+          marginTop: -20,
+          marginHorizontal: -20,
+        }}
+      >
+        <View style={common.between}>
+          <View style={[common.row, { flex: 1 }]}>
+            <Icon name="map-pin" color="#C5F378" />
+            <View style={{ flex: 1 }}>
+              <Copy size={12} style={{ color: '#D1E9E1' }}>
+                Your hostel
+              </Copy>
+              <Copy bold style={{ color: '#FFFFFF' }}>
+                {state.hostels.find((h) => h.id === me.hostelId)?.name}
+              </Copy>
+            </View>
           </View>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Saved food & sellers"
             onPress={() => nav.navigate('Saved')}
             style={{
-              minWidth: 48,
-              minHeight: 48,
+              width: 48,
+              height: 48,
+              borderRadius: 24,
+              backgroundColor: '#FFFFFF',
               alignItems: 'center',
               justifyContent: 'center',
-              borderRadius: 14,
-              backgroundColor: c.surface,
             }}
           >
-            <Icon name="heart" color={c.primary} />
+            <Icon name="heart" color="#073D36" />
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Open bag, ${cart.items.reduce((n, i) => n + i.quantity, 0)} items`}
+            accessibilityLabel="Open bag"
             onPress={() => nav.navigate('Cart')}
             style={{
-              minWidth: 48,
-              minHeight: 48,
+              width: 48,
+              height: 48,
+              borderRadius: 24,
+              backgroundColor: '#FFFFFF',
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: c.soft,
-              borderRadius: 14,
             }}
           >
-            <Icon name="shopping-bag" color={c.primary} />
+            <Icon name="shopping-cart" color="#073D36" />
             {cart.items.length > 0 && (
-              <Copy size={12} bold>
+              <Copy
+                size={11}
+                bold
+                style={{
+                  position: 'absolute',
+                  right: 2,
+                  top: 0,
+                  color: '#073D36',
+                  backgroundColor: '#B7EF70',
+                  borderRadius: 12,
+                  paddingHorizontal: 4,
+                }}
+              >
                 {cart.items.reduce((n, i) => n + i.quantity, 0)}
               </Copy>
             )}
           </Pressable>
         </View>
+        <Field
+          labelColor="#D1E9E1"
+          label="Search food or sellers"
+          placeholder="Search food or a seller"
+          value={search}
+          onChangeText={setSearch}
+          returnKeyType="search"
+        />
       </View>
-      <View style={{ gap: 6 }}>
-        <Copy
-          size={30}
-          bold
-          accessibilityRole="header"
-          style={{ fontFamily: fonts.heavy, lineHeight: 36 }}
-        >
-          Good food.{'\n'}Just down the hall.
-        </Copy>
-        <Copy muted>Find your next snack from students nearby.</Copy>
-      </View>
-      <Field
-        label="Find something tasty"
-        placeholder="Search food or a seller"
-        value={search}
-        onChangeText={setSearch}
-        returnKeyType="search"
-      />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8 }}
+        contentContainerStyle={{ gap: 12, paddingVertical: 4 }}
       >
-        {(['All', ...categories] as const).map((cat) => (
-          <Chip
+        {(['All', ...categories] as const).map((cat, index) => (
+          <Pressable
             key={cat}
-            title={cat}
-            selected={category === cat}
+            accessibilityRole="button"
+            accessibilityState={{ selected: category === cat }}
             onPress={() => setCategory(cat)}
-          />
+            style={{ alignItems: 'center', gap: 5, minWidth: 66, minHeight: 76 }}
+          >
+            <View
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: 26,
+                backgroundColor: category === cat ? '#B7EF70' : '#F5E3AF',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Copy size={25} style={{ lineHeight: 34 }}>
+                {(['▦', '🥨', '🥤', '🍜', '🍪'] as const)[index]}
+              </Copy>
+            </View>
+            <Copy size={12} bold style={{ textAlign: 'center' }}>
+              {cat}
+            </Copy>
+          </Pressable>
         ))}
       </ScrollView>
       <View style={{ gap: 8 }}>
@@ -306,6 +339,7 @@ export function ExploreScreen() {
 }
 
 export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product'> }) {
+  const { width, fontScale } = useWindowDimensions();
   const { state, run, mode, loadDetail } = useStore();
   const me = useMe();
   const cart = useCart();
@@ -363,8 +397,65 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
   };
   return (
     <Page>
-      <FoodPhoto item={item} height={230} />
+      <View style={{ backgroundColor: c.surface, borderRadius: 24, padding: 12 }}>
+        <FoodPhoto item={item} height={Math.min(320, Math.max(180, width * 0.65))} />
+      </View>
       <Heading title={item.name} subtitle={item.description} />
+      <View style={common.between}>
+        <Copy size={30} bold>
+          {money(item.price)}
+          <Copy muted> / pack</Copy>
+        </Copy>
+        <Copy style={{ color: available ? c.green : c.danger }}>
+          {available ? `${item.stock} available` : 'Unavailable'}
+        </Copy>
+      </View>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          flexWrap: fontScale > 1.3 ? 'wrap' : 'nowrap',
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Remove one from bag"
+          disabled={!cart.items.some((entry) => entry.listingId === item.id)}
+          onPress={() => {
+            setError(cart.change(item.id, -1) ?? '');
+            setFeedback('Bag updated.');
+          }}
+          style={{
+            width: 48,
+            height: 48,
+            borderRadius: 24,
+            backgroundColor: c.soft,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Icon name="minus" color={c.primary} />
+        </Pressable>
+        <Copy bold>{cart.items.find((entry) => entry.listingId === item.id)?.quantity ?? 0}</Copy>
+        <View style={{ flex: 1 }}>
+          <Button
+            title="Add to bag"
+            icon="plus"
+            disabled={!available}
+            onPress={() => {
+              const problem = cart.change(item.id, 1);
+              setError(problem ?? '');
+              setFeedback(problem ? '' : 'Added to your bag.');
+            }}
+          />
+        </View>
+      </View>
+      <Button
+        title={`View bag (${cart.items.reduce((n, i) => n + i.quantity, 0)})`}
+        kind="outline"
+        onPress={() => nav.navigate('Cart')}
+      />
       <FoodInformation id={item.id} editable={item.sellerId === me.id} />
       {seller.id !== me.id && (
         <Button
@@ -389,15 +480,6 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
           }}
         />
       )}
-      <View style={common.between}>
-        <Copy size={30} bold>
-          {money(item.price)}
-          <Copy muted> / pack</Copy>
-        </Copy>
-        <Copy style={{ color: available ? c.green : c.danger }}>
-          {available ? `${item.stock} available` : 'Unavailable'}
-        </Copy>
-      </View>
       <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: 18, gap: 12 }}>
         <View style={common.between}>
           <View>
@@ -459,21 +541,6 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
       <Notice text="Request first. Once accepted, collect within 30 minutes and pay the seller directly. Check the package and date before paying." />
       {error ? <Notice error text={error} /> : null}
       {feedback ? <Notice text={feedback} /> : null}
-      <Button
-        title="Add to bag"
-        icon="plus"
-        disabled={!available}
-        onPress={async () => {
-          const problem = cart.change(item.id, 1);
-          setError(problem ?? '');
-          setFeedback(problem ? '' : 'Added to your bag.');
-        }}
-      />
-      <Button
-        title={`View bag (${cart.items.reduce((n, i) => n + i.quantity, 0)})`}
-        kind="outline"
-        onPress={() => nav.navigate('Cart')}
-      />
       {reviews.slice(0, 3).map((r) => (
         <ReviewCard key={r.orderId} review={r} />
       ))}
@@ -499,6 +566,7 @@ export function ProductScreen({ route }: { route: RouteProp<RootRoutes, 'Product
 }
 
 export function CartScreen() {
+  const c = usePalette();
   const cart = useCart();
   const { state, run } = useStore();
   const me = useMe();
@@ -542,22 +610,32 @@ export function CartScreen() {
         <Notice key={text} text={text} />
       ))}
       {products.map(({ listing, quantity }) => (
-        <View key={listing.id} style={{ gap: 10 }}>
-          <View style={common.between}>
-            <Copy bold style={{ flex: 1 }}>
-              {listing.name}
-            </Copy>
-            <Copy bold>{money(listing.price * quantity)}</Copy>
+        <View
+          key={listing.id}
+          style={{ gap: 12, backgroundColor: c.surface, borderRadius: 16, padding: 12 }}
+        >
+          <View style={[common.row, { alignItems: 'flex-start' }]}>
+            <View style={{ width: 80 }}>
+              <FoodPhoto item={listing} height={72} />
+            </View>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Copy bold>{listing.name}</Copy>
+              <Copy bold>{money(listing.price * quantity)}</Copy>
+            </View>
           </View>
           <View style={common.row}>
-            <Button title="−" kind="outline" onPress={() => cart.change(listing.id, -1)} />
+            <Button
+              title="−"
+              kind="outline"
+              onPress={() => setError(cart.change(listing.id, -1) ?? '')}
+            />
             <Copy accessibilityLabel={`Quantity ${quantity}`}>{quantity}</Copy>
             <Button
               title="+"
               kind="outline"
               onPress={() => setError(cart.change(listing.id, 1) ?? '')}
             />
-            <Copy size={13} muted>
+            <Copy size={13} muted style={{ flexShrink: 1 }}>
               {money(listing.price)} each
             </Copy>
           </View>

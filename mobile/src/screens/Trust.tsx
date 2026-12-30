@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { useNavigation, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootRoutes } from '../navigation/types';
@@ -23,6 +23,8 @@ import { ReviewCard } from '../ui/Trust';
 import { usePalette } from '../ui/theme';
 
 function RetentionFood({ sellerId, saved = false }: { sellerId?: string; saved?: boolean }) {
+  const { width, fontScale } = useWindowDimensions();
+  const c = usePalette();
   const { state, mode } = useStore();
   const me = useMe();
   const nav = useNavigation<NativeStackNavigationProp<RootRoutes>>();
@@ -115,22 +117,45 @@ function RetentionFood({ sellerId, saved = false }: { sellerId?: string; saved?:
           }
         />
       )}
-      {food.map((l) => (
-        <View key={l.id} style={{ gap: 10 }}>
-          <FoodPhoto item={l} height={150} />
-          <Copy size={18} bold>
-            {l.name}
-          </Copy>
-          <Copy muted>
-            {money(l.price)} per pack · {l.stock} available
-          </Copy>
-          <Button
-            title={`View ${l.name}`}
-            kind="outline"
-            onPress={() => nav.navigate('Product', { listingId: l.id })}
-          />
-        </View>
-      ))}
+      <View style={{ flexDirection: saved ? 'row' : 'column', flexWrap: 'wrap', gap: 12 }}>
+        {food.map((l) =>
+          saved ? (
+            <Pressable
+              key={l.id}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${l.name}`}
+              onPress={() => nav.navigate('Product', { listingId: l.id })}
+              style={{
+                width: width >= 360 && fontScale <= 1.3 ? '47%' : '100%',
+                flexGrow: 1,
+                backgroundColor: c.surface,
+                borderRadius: 16,
+                padding: 10,
+                gap: 6,
+              }}
+            >
+              <FoodPhoto item={l} height={130} />
+              <Copy bold>{l.name}</Copy>
+              <Copy muted>{money(l.price)} per pack</Copy>
+            </Pressable>
+          ) : (
+            <View key={l.id} style={{ gap: 10 }}>
+              <FoodPhoto item={l} height={150} />
+              <Copy size={18} bold>
+                {l.name}
+              </Copy>
+              <Copy muted>
+                {money(l.price)} per pack · {l.stock} available
+              </Copy>
+              <Button
+                title={`View ${l.name}`}
+                kind="outline"
+                onPress={() => nav.navigate('Product', { listingId: l.id })}
+              />
+            </View>
+          ),
+        )}
+      </View>
       {(next || (mode === 'demo' && local.length > limit)) && (
         <Button
           title="Load more food"
